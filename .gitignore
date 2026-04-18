@@ -1,0 +1,51 @@
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+
+# Virtual environments
+venv/
+env/
+.venv/
+.env
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Logs and databases
+*.log
+*.db
+*.sqlite
+*.sqlite3
+shared/log/
+storage/
+*.tar
+*.zip
+
+# Build files
+*.apk
+*.jpg
+*.png
+*.jpeg
+*.gif
+*.ico
+
+# Temporary files
+temp/
+tmp/
+*.tmp
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# Codex test files
+shared/codex-phone-test/
