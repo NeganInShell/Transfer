@@ -70,3 +70,4 @@ python run.py
 - All devices must be connected to the same local network or Wi-Fi.
 - If you change the port in Settings, restart the app once to apply it.
 # negan-transfer
+# Transfer
