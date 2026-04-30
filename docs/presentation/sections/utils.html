@@ -1,0 +1,62 @@
+<section id="utils" class="slide-section">
+  <h2>🧰 Utility & Security Helpers</h2>
+
+  <p>
+    ماژول <code>server/utils.py</code> حاوی توابع کمکی است که عملیات پایه‌ای ولی حیاتی 
+    برای امنیت و پایداری سیستم را انجام می‌دهند.
+    در حال حاضر تنها تابع موجود <strong>safe_join_path</strong> است که محافظت در برابر
+    <strong>path traversal attacks</strong> را تضمین می‌کند.
+  </p>
+
+  <h3>🛡 تابع: <code>safe_join_path(base, user_path)</code></h3>
+
+  <pre class="code-block">
+  ┌─ Input
+  │   base: مسیر پایه برای ذخیره فایل‌ها
+  │   user_path: مسیر ارائه‌شده توسط کاربر (ممکن است خطرناک باشد!)
+  │
+  ├─ عملیات
+  │   1. resolve() مسیر اصلی را نرمال می‌کند.
+  │   2. مسیر نهایی را بررسی می‌کند تا داخل base باشد.
+  │   3. اگر مسیر خارج از محدوده base باشد → None برمی‌گرداند.
+  │
+  └─ Output
+       → Path معتبر یا None در صورت خطر
+  </pre>
+
+  <h3>💡 منطق امنیتی</h3>
+  <pre class="code-snippet">
+  base = base.resolve()
+  target = (base / user_path).resolve()
+
+  if not str(target).startswith(str(base)):
+      return None
+  </pre>
+
+  <p>
+    این چک با <strong>startswith</strong> تضمین می‌کند که مسیر نهایی همچنان درون دایرکتوری پایه باشد،
+    حتی اگر کاربر مسیرهایی مثل <code>../</code> یا <code>/etc/</code> وارد کند.
+  </p>
+
+  <div class="diagram">
+    <pre>
+     User path: "../../etc/passwd"
+           ↓
+     (base / user_path).resolve()
+           ↓
+     target not in base → ❌ Blocked
+    </pre>
+  </div>
+
+  <h3>🧠 نکات مهندسی</h3>
+  <ul>
+    <li>استفاده از <code>pathlib</code> برای ایمنی و خوانایی بهتر</li>
+    <li>کاملاً مستقل از سیستم‌عامل (cross-platform)</li>
+    <li>بازگرداندن <code>None</code> در خطاها → ضد‑کرش و کنترل‌شده</li>
+    <li>جلوگیری از دسترسی غیرمجاز خارج از root directory پروژه</li>
+  </ul>
+
+  <p class="quote-box">
+    💬 "No traversal allowed, only legitimate paths survive!" 😄
+  </p>
+</section>

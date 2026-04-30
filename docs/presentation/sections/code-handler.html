@@ -1,0 +1,371 @@
+<section class="section">
+  <h2>موتور مدیریت و انتقال فایل (File Handler)</h2>
+
+  <p>
+    فایل <code>handler.py</code> در عمل هستهٔ <strong>مدیریت فایل</strong> در Negan Transfer است؛
+    هر چیزی که مربوط به <strong>لیست کردن، آپلود، دانلود و بسته‌بندی فایل‌ها</strong> باشد از اینجا عبور می‌کند.
+    این ماژول روی دایرکتوری اشتراکی تعریف‌شده در <code>config.py</code> (ثابت <code>SHARED_DIR</code>) کار می‌کند
+    و به‌صورت مستقیم با وب‌سرور <code>aiohttp</code> یکپارچه شده است.
+  </p>
+
+  <h3>۱. احراز هویت و ایزوله کردن فضای فایل‌ها</h3>
+
+  <p>
+    تمام هندلرهای HTTP این ماژول، قبل از انجام هر کاری، وضعیت ورود کاربر را بررسی می‌کنند.
+    این بررسی با استفاده از کوکی نشست انجام می‌شود:
+  </p>
+
+  <pre><code>def get_session_cookie(request: web.Request):
+    return request.cookies.get('session')
+
+
+def ensure_authorized(request: web.Request):
+    token = get_session_cookie(request)
+    return token and is_authorized(token)</code></pre>
+
+  <p>
+    در ابتدای همهٔ endpointها، اگر <code>ensure_authorized</code> مقدار معتبر برنگرداند،
+    درخواست با وضعیت <code>403</code> و متن <code>Unauthorized</code> رد می‌شود.
+    به این شکل، هیچ کاربری بدون داشتن نشست معتبر (که در ماژول <code>auth.py</code> مدیریت می‌شود)
+    امکان دسترسی به فایل‌های اشتراکی را ندارد.
+  </p>
+
+  <p>
+    علاوه بر این، برای جلوگیری از دسترسی به مسیرهای خارج از دایرکتوری اشتراکی، از دو تابع کلیدی استفاده می‌شود:
+  </p>
+
+  <pre><code>def sanitize_relative_path(value: str) -&gt; pathlib.Path:
+    cleaned = (value or '').replace('\\', '/').strip().strip('/')
+    path = pathlib.PurePosixPath(cleaned)
+    parts = [part for part in path.parts if part not in ('', '.', '..')]
+    if not parts:
+        raise web.HTTPBadRequest(text='Filename is missing')
+    return pathlib.Path(*parts)
+
+
+def resolve_shared_path(relative_path: pathlib.Path) -&gt; pathlib.Path:
+    target = (FILES_DIR / relative_path).resolve()
+    files_root = FILES_DIR.resolve()
+    if not str(target).startswith(str(files_root)):
+        raise web.HTTPForbidden(text='Invalid path')
+    return target</code></pre>
+
+  <p>
+    این دو تابع جلوی حملات <strong>Path Traversal</strong> مثل استفاده از <code>../</code>
+    برای خروج از پوشهٔ اشتراکی را می‌گیرند و تضمین می‌کنند که تمام عملیات فقط داخل
+    <code>SHARED_DIR</code> انجام شود.
+  </p>
+
+  <h3>۲. دسته‌بندی و لیست کردن فایل‌ها</h3>
+
+  <p>
+    برای ارائهٔ تجربهٔ کاربری بهتر در رابط وب، فایل‌ها بر اساس نوعشان دسته‌بندی می‌شوند.
+    این دسته‌بندی از روی پسوند فایل تشخیص داده می‌شود:
+  </p>
+
+  <pre><code>def detect_category(name: str):
+    ext = pathlib.Path(name).suffix.lower()
+    if ext in IMAGE_EXT:
+        return 'images'
+    if ext in VIDEO_EXT:
+        return 'videos'
+    if ext in MUSIC_EXT:
+        return 'music'
+    if ext in ARCHIVE_EXT:
+        return 'archives'
+    if ext in DOC_EXT:
+        return 'documents'
+    if ext in CODE_EXT:
+        return 'code'
+    return 'others'</code></pre>
+
+  <p>
+    برای آماده کردن داده مناسب برای فرانت‌اند، از تابع <code>build_file_entry</code> استفاده می‌شود
+    که یک دیکشنری استاندارد شامل متادیتای فایل می‌سازد:
+  </p>
+
+  <pre><code>def build_file_entry(path: pathlib.Path):
+    stat = path.stat()
+    rel = path.relative_to(FILES_DIR).as_posix()
+    return {
+        'name': path.name,
+        'relativePath': rel,
+        'size': stat.st_size,
+        'modified': datetime.fromtimestamp(stat.st_mtime).isoformat(timespec='seconds'),
+        'downloadUrl': f"/download/{quote(rel, safe='')}",
+        'category': detect_category(path.name),
+    }</code></pre>
+
+  <p>
+    هندلر <code>list_files</code> از این توابع استفاده می‌کند تا تمام فایل‌های موجود در
+    دایرکتوری اشتراکی را پیمایش کند، فایل‌های موقت (مثل آپلود‌های نیمه‌تمام) را فیلتر کند
+    و خروجی‌ای دسته‌بندی‌شده برای UI بسازد:
+  </p>
+
+  <pre><code>async def list_files(request: web.Request):
+    if not ensure_authorized(request):
+        return web.Response(status=403, text='Unauthorized')
+
+    categories = {key: [] for key in ('images', 'videos', 'music',
+                                      'archives', 'documents', 'code', 'others')}
+    FILES_DIR.mkdir(parents=True, exist_ok=True)
+
+    for entry in sorted(FILES_DIR.rglob('*'),
+                        key=lambda path: path.stat().st_mtime,
+                        reverse=True):
+        if not entry.is_file() or entry.name.startswith('.upload-'):
+            continue
+        file_entry = build_file_entry(entry)
+        categories[file_entry['category']].append(file_entry)
+
+    return web.json_response(categories)</code></pre>
+
+  <p>
+    به این ترتیب رابط کاربری می‌تواند بدون هیچ منطق اضافی در سمت کلاینت، لیست فایل‌های
+    آماده برای دانلود را به صورت دسته‌بندی‌شده نمایش دهد.
+  </p>
+
+  <h3>۳. دانلود امن فایل‌ها</h3>
+
+  <p>
+    برای دانلود یک فایل، endpoint <code>/download/{name}</code> به هندلر زیر متصل است:
+  </p>
+
+  <pre><code>async def download(request: web.Request):
+    if not ensure_authorized(request):
+        return web.Response(status=403, text='Unauthorized')
+
+    relative_path = sanitize_relative_path(request.match_info['name'])
+    path = resolve_shared_path(relative_path)
+    if not path.exists() or not path.is_file():
+        raise web.HTTPNotFound()
+
+    filename = path.name.replace('"', '')
+    return web.FileResponse(
+        path,
+        headers={'Content-Disposition': f'attachment; filename="{filename}"'}
+    )</code></pre>
+
+  <p>
+    مسیر درخواست‌شده ابتدا پاک‌سازی و سپس نسبت به ریشهٔ دایرکتوری اشتراکی resolve می‌شود.
+    اگر فایل وجود نداشته باشد، پاسخ ۴۰۴ داده می‌شود. در نهایت، با استفاده از
+    <code>web.FileResponse</code> فایل به صورت <strong>attachment</strong> برای مرورگر ارسال می‌شود
+    تا کاربر آن را ذخیره کند.
+  </p>
+
+  <h3>۴. موتور آپلود با فایل موقت و نام منحصربه‌فرد</h3>
+
+  <p>
+    برای آپلود، از قابلیت <code>multipart</code> در <code>aiohttp</code> استفاده شده است.
+    درخواست شامل دو فیلد است:
+  </p>
+
+  <ul>
+    <li><code>relativePath</code>: مسیری که فایل باید در آن ذخیره شود (اختیاری)</li>
+    <li><code>file</code>: محتوای باینری فایل</li>
+  </ul>
+
+  <p>
+    منطق اصلی در هندلر <code>upload</code> پیاده‌سازی شده است:
+  </p>
+
+  <pre><code>async def upload(request: web.Request):
+    if not ensure_authorized(request):
+        return web.Response(status=403, text='Unauthorized')
+
+    reader = await request.multipart()
+    relative_path = None
+    file_field = None
+
+    while True:
+        part = await reader.next()
+        if part is None:
+            break
+        if part.name == 'relativePath':
+            relative_path = sanitize_relative_path(await part.text())
+            continue
+        if part.name == 'file':
+            file_field = part
+            break
+
+    if file_field is None:
+        return web.Response(status=400, text='Missing file field or incorrect field name')
+
+    filename = file_field.filename or ''
+    relative_path = relative_path or sanitize_relative_path(filename)
+
+    save_path = resolve_shared_path(relative_path)
+    save_path.parent.mkdir(parents=True, exist_ok=True)
+    save_path = ensure_unique_path(save_path)</code></pre>
+
+  <p>
+    تابع <code>ensure_unique_path</code> اگر فایل هم‌نام وجود داشته باشد، به‌صورت خودکار
+    یک نام جدید مانند <code>file (1).txt</code> تولید می‌کند تا فایل قبلی overwrite نشود:
+  </p>
+
+  <pre><code>def ensure_unique_path(target: pathlib.Path) -&gt; pathlib.Path:
+    if not target.exists():
+        return target
+    stem = target.stem
+    suffix = target.suffix
+    counter = 1
+    while True:
+        candidate = target.with_name(f'{stem} ({counter}){suffix}')
+        if not candidate.exists():
+            return candidate
+        counter += 1</code></pre>
+
+  <p>
+    برای جلوگیری از خراب شدن فایل‌ها در صورت قطع شدن آپلود یا بروز خطا، ابتدا داده‌ها
+    داخل یک فایل موقت با پیشوند <code>.upload-</code> ذخیره می‌شوند و در انتها به نام نهایی
+    جابه‌جا می‌گردند:
+  </p>
+
+  <pre><code>    bytes_written = 0
+    temp_file = None
+    temp_path = None
+    try:
+        temp_file = tempfile.NamedTemporaryFile(
+            delete=False,
+            dir=save_path.parent,
+            prefix='.upload-',
+            suffix='.part'
+        )
+        temp_path = pathlib.Path(temp_file.name)
+        while True:
+            chunk = await file_field.read_chunk(size=STREAM_CHUNK_SIZE)
+            if not chunk:
+                break
+            temp_file.write(chunk)
+            bytes_written += len(chunk)
+        temp_file.flush()
+        temp_file.close()
+        temp_file = None
+        temp_path.replace(save_path)
+    except Exception as exc:
+        if temp_file is not None:
+            temp_file.close()
+        if temp_path and temp_path.exists():
+            temp_path.unlink(missing_ok=True)
+        return web.Response(status=500, text=f'Error saving file: {exc}')
+
+    return web.json_response({
+        'status': 'ok',
+        'file': build_file_entry(save_path),
+        'size': bytes_written
+    })</code></pre>
+
+  <p>
+    این الگو چند مزیت مهم دارد:
+  </p>
+
+  <ul>
+    <li>عدم ایجاد فایل خراب در صورت قطع شدن آپلود</li>
+    <li>نوشتن به صورت chunked با استفاده از <code>STREAM_CHUNK_SIZE</code> برای مدیریت حافظه</li>
+    <li>عدم overwrite فایل‌های موجود به شکل ناخواسته</li>
+  </ul>
+
+  <h3>۵. ساخت بستهٔ فشرده (ZIP) از چندین فایل و پوشه</h3>
+
+  <p>
+    یکی از قابلیت‌های کلیدی Negan Transfer، امکان انتخاب چند فایل یا پوشه و دریافت آن‌ها
+    در قالب یک فایل ZIP است. این قابلیت از طریق endpoint مربوط به <code>download_zip</code>
+    پیاده‌سازی شده است.
+  </p>
+
+  <pre><code>async def download_zip(request: web.Request):
+    if not ensure_authorized(request):
+        return web.Response(status=403, text='Unauthorized')
+
+    payload = await request.json()
+    items = payload.get('items') or []
+    if not items:
+        raise web.HTTPBadRequest(text='No items selected')</code></pre>
+
+  <p>
+    مسیر تمام آیتم‌های درخواست‌شده ابتدا sanitize و سپس با استفاده از
+    <code>resolve_shared_path</code> اعتبارسنجی می‌شود تا مطمئن شویم همگی داخل
+    دایرکتوری اشتراکی هستند:
+  </p>
+
+  <pre><code>    safe_items = []
+    for item in items:
+        relative_path = sanitize_relative_path(item)
+        source = resolve_shared_path(relative_path)
+        if source.exists():
+            safe_items.append((relative_path, source))
+    if not safe_items:
+        raise web.HTTPBadRequest(text='No valid items found')</code></pre>
+
+  <p>
+    برای جلوگیری از بلاک شدن event loop، فایل ZIP ابتدا در یک فایل موقت روی دیسک ساخته می‌شود:
+  </p>
+
+  <pre><code>    ZIP_DIR.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(delete=False, dir=ZIP_DIR,
+                                     prefix='bundle-', suffix='.zip') as temp_file:
+        zip_path = pathlib.Path(temp_file.name)
+
+    with zipfile.ZipFile(zip_path, 'w',
+                         compression=zipfile.ZIP_DEFLATED,
+                         compresslevel=6) as archive:
+        for relative_path, source in safe_items:
+            _write_item_to_zip(archive, source, relative_path.as_posix())</code></pre>
+
+  <p>
+    تابع کمکی <code>_write_item_to_zip</code> می‌تواند هم فایل تکی و هم پوشه‌های دارای زیرشاخه را
+    به‌صورت recursive داخل آرشیو ZIP اضافه کند:
+  </p>
+
+  <pre><code>def _write_item_to_zip(zip_file: zipfile.ZipFile,
+                      source: pathlib.Path,
+                      root_name: str):
+    if source.is_file():
+        zip_file.write(source, arcname=root_name)
+        return
+    for child in source.rglob('*'):
+        if child.is_file():
+            zip_file.write(
+                child,
+                arcname=(pathlib.Path(root_name) / child.relative_to(source)).as_posix()
+            )</code></pre>
+
+  <p>
+    در نهایت، برای جلوگیری از انباشته شدن فایل‌های موقت ZIP روی دیسک، یک task
+    غیرهمزمان برای پاکسازی آن‌ها پس از مدت زمان مشخص (با استفاده از ثابت
+    <code>ZIP_RETENTION_SECONDS</code> در <code>config.py</code>) ایجاد می‌شود:
+  </p>
+
+  <pre><code>    async def cleanup_later(path: pathlib.Path):
+        await asyncio.sleep(ZIP_RETENTION_SECONDS)
+        path.unlink(missing_ok=True)
+
+    asyncio.create_task(cleanup_later(zip_path))
+    return web.json_response({
+        'url': f"/downloads/temp/{quote(zip_path.name)}",
+        'name': 'negan-transfer-bundle.zip'
+    })</code></pre>
+
+  <p>
+    این طراحی باعث می‌شود کاربر بتواند به‌سرعت یک بستهٔ فشرده از چند فایل و پوشه دریافت کند،
+    بدون این‌که سرور با فایل‌های باقی‌ماندهٔ موقت پر شود.
+  </p>
+
+  <h3>۶. جمع‌بندی طراحی موتور فایل</h3>
+
+  <p>
+    ماژول <code>handler.py</code> ترکیبی از چند دغدغهٔ مهم مهندسی است:
+  </p>
+
+  <ul>
+    <li>امنیت: احراز هویت مبتنی بر نشست و جلوگیری از دسترسی خارج از دایرکتوری اشتراکی</li>
+    <li>پایداری: استفاده از فایل‌های موقت و عملیات atomic برای جلوگیری از خرابی داده</li>
+    <li>کارایی: خواندن فایل‌ها به صورت chunked و ساخت ZIP روی دیسک</li>
+    <li>تجربهٔ کاربری: دسته‌بندی فایل‌ها و آماده‌سازی متادیتا برای نمایش بهتر در رابط وب</li>
+  </ul>
+
+  <p>
+    نتیجه این طراحی، یک موتور مدیریت فایل قابل‌اعتماد است که می‌تواند با حجم‌های مختلف داده
+    در یک شبکهٔ محلی بدون نیاز به سرویس‌های جانبی کار کند.
+  </p>
+</section>
