@@ -1,0 +1,114 @@
+<div class="section">
+
+<h2>جریان کاری انتقال فایل</h2>
+
+<p>
+جریان پردازش در Negan Transfer از زمان شناسایی دستگاه‌ها در شبکه تا ذخیره نهایی فایل، در چند مرحله مشخص انجام می‌شود.
+این مراحل شامل کشف دستگاه‌ها، برقراری ارتباط، آماده‌سازی داده، انتقال قطعه‌ها و در نهایت ساخت فایل نهایی در سمت مقصد است.
+</p>
+
+<h3>مراحل اصلی جریان داده</h3>
+
+<ul>
+
+<li>
+<b>کشف دستگاه‌ها (Discovery)</b>  
+ماژول
+<code>server/services/discovery.py</code>
+با ارسال و دریافت پیام‌های broadcast در شبکه محلی، دستگاه‌های فعال را شناسایی کرده و لیست آن‌ها را در سرویس مدیریت کلاینت ذخیره می‌کند.
+</li>
+
+<li>
+<b>برقراری ارتباط</b>  
+پس از شناسایی مقصد، کلاینت درخواست اتصال را به سرور ارسال می‌کند.
+ماژول
+<code>network.py</code>
+مسئول ایجاد ارتباط TCP و مدیریت session است.
+</li>
+
+<li>
+<b>آماده‌سازی فایل</b>  
+فایل انتخاب‌شده به قطعات کوچکتر تقسیم شده و در پوشه
+<code>storage/chunks</code>
+قرار می‌گیرد.  
+این ساختار از انتقال پایدار در شبکه‌های متغیر پشتیبانی می‌کند.
+</li>
+
+<li>
+<b>ارسال قطعه‌ها</b>  
+هر قطعه به صورت جداگانه از طریق کانال ارتباطی ارسال می‌شود.
+پردازش این بخش توسط
+<code>handler.py</code>
+و توابع کمکی در
+<code>utils.py</code>
+انجام می‌شود.
+</li>
+
+<li>
+<b>بازسازی فایل در مقصد</b>  
+قطعه‌های دریافتی در پوشه
+<code>storage/received</code>
+ذخیره شده و پس از کامل شدن، فایل نهایی بازسازی می‌شود.
+</li>
+
+<li>
+<b>ثبت وضعیت و آمار</b>  
+پرونده‌ای از وضعیت انتقال و اطلاعات دستگاه‌ها توسط
+<code>stats.py</code>
+نگهداری می‌شود.
+</li>
+
+</ul>
+
+
+<h3>نمای کلی جریان داده</h3>
+
+<div style="
+  padding: 25px;
+  background: #0b1120;
+  border-radius: 12px;
+  border: 1px solid #334155;
+  margin-top: 20px;
+">
+
+<div style="display: flex; flex-direction: column; gap: 15px;">
+
+  <div style="background: #1e293b; padding: 12px; border-radius: 8px; text-align:center;">
+    کلاینت – انتخاب فایل
+  </div>
+
+  <div style="text-align:center; color:#38bdf8;">▼</div>
+
+  <div style="background: #1e293b; padding: 12px; border-radius: 8px; text-align:center;">
+    ارسال درخواست Connection → <code>network.py</code>
+  </div>
+
+  <div style="text-align:center; color:#38bdf8;">▼</div>
+
+  <div style="background: #1e293b; padding: 12px; border-radius: 8px; text-align:center;">
+    تقسیم فایل → <code>storage/chunks</code>
+  </div>
+
+  <div style="text-align:center; color:#38bdf8;">▼</div>
+
+  <div style="background: #1e293b; padding: 12px; border-radius: 8px; text-align:center;">
+    ارسال قطعه‌ها → <code>handler.py</code>
+  </div>
+
+  <div style="text-align:center; color:#38bdf8;">▼</div>
+
+  <div style="background: #1e293b; padding: 12px; border-radius: 8px; text-align:center;">
+    دریافت قطعه‌ها → <code>received/</code>
+  </div>
+
+  <div style="text-align:center; color:#38bdf8;">▼</div>
+
+  <div style="background: #1e293b; padding: 12px; border-radius: 8px; text-align:center;">
+    بازسازی فایل نهایی
+  </div>
+
+</div>
+
+</div>
+
+</div>

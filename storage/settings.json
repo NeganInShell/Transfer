@@ -1,0 +1,6 @@
+{
+  "serverName": "Negan Transfer",
+  "defaultLanguage": "fa",
+  "refreshInterval": 5000,
+  "preferredPort": 8000
+}
