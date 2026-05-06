@@ -8,9 +8,17 @@
 <body>
 
 <div class="layout">
-  
+
   <aside class="sidebar">
-    <h2 class="logo">Negan Transfer</h2>
+    <div class="sidebar-head">
+      <h2 class="logo">Negan Transfer</h2>
+
+      <!-- ✅ دکمه تغییر زبان -->
+      <button id="langToggleBtn" class="lang-btn" title="Change Language">
+        🌐
+      </button>
+    </div>
+
     <ul id="sidebar-list"></ul>
   </aside>
 
@@ -18,6 +26,12 @@
 
 </div>
 
-<script src="script.js"></script>
+<!-- ✅ اول ترجمه‌ها -->
+<script src="translations.js" defer></script>
+
+<!-- ✅ بعد منطق برنامه -->
+<script src="script.js" defer></script>
+
 </body>
 </html>
+
