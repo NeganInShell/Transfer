@@ -198,3 +198,86 @@ p code {
   background: var(--accent);
   color: #020617;
 }
+/* ==== Language Toggle Button ==== */
+#langToggleBtn {
+width: 100%;
+margin-bottom: 18px;
+padding: 10px 14px;
+
+display: flex;
+align-items: center;
+justify-content: center;
+gap: 8px;
+
+background: linear-gradient(
+  135deg,
+  rgba(56,189,248,.15),
+                            rgba(14,165,233,.05)
+);
+color: var(--accent);
+
+border: 1px solid rgba(56,189,248,.35);
+border-radius: 10px;
+
+font-size: 14px;
+font-weight: 500;
+cursor: pointer;
+
+transition:
+transform .25s ease,
+box-shadow .25s ease,
+background .25s ease,
+color .25s ease;
+}
+
+#langToggleBtn:hover {
+background: linear-gradient(
+  135deg,
+  rgba(56,189,248,.25),
+                            rgba(14,165,233,.12)
+);
+color: #e0f2fe;
+box-shadow:
+0 0 0 1px rgba(56,189,248,.4),
+0 0 18px rgba(56,189,248,.35);
+transform: translateY(-1px);
+}
+
+#langToggleBtn:active {
+transform: scale(.96);
+box-shadow:
+0 0 12px rgba(56,189,248,.25);
+}
+.content {
+  transition: direction .2s ease;
+}
+
+.content[dir="rtl"] {
+  animation: rtlFade .25s ease;
+}
+
+.content[dir="ltr"] {
+  animation: ltrFade .25s ease;
+}
+
+@keyframes rtlFade {
+  from {
+    opacity: 0;
+    transform: translateX(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes ltrFade {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
