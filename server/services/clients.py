@@ -1,6 +1,6 @@
+import asyncio
 import re
 import time
-from threading import Lock
 
 CLIENT_TTL = 1800
 
@@ -50,10 +50,10 @@ def detect_device_name(payload, user_agent: str) -> str:
 
 class ClientRegistry:
     def __init__(self):
-        self._lock = Lock()
+        self._lock = asyncio.Lock()
         self._clients = {}
 
-    def register(self, session_token: str, payload, user_agent: str):
+    async def register(self, session_token: str, payload, user_agent: str):
         now = time.time()
         entry = {
             'deviceName': detect_device_name(payload, user_agent),
@@ -63,21 +63,21 @@ class ClientRegistry:
             'mobile': bool(payload.get('mobile')),
             'lastSeen': now,
         }
-        with self._lock:
+        async with self._lock:
             self._clients[session_token] = entry
             self._cleanup(now)
         return dict(entry)
 
-    def get(self, session_token: str):
+    async def get(self, session_token: str):
         now = time.time()
-        with self._lock:
+        async with self._lock:
             self._cleanup(now)
             entry = self._clients.get(session_token)
             return dict(entry) if entry else None
 
-    def list_clients(self):
+    async def list_clients(self):
         now = time.time()
-        with self._lock:
+        async with self._lock:
             self._cleanup(now)
             return [dict(value) for value in sorted(self._clients.values(), key=lambda item: item['lastSeen'], reverse=True)]
 
