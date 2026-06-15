@@ -1,0 +1,63 @@
+[project]
+name = "transfer"
+version = "1.0.0-beta.1"
+description = "Fast local network file transfer between phones, laptops, and PCs"
+author = "NeganInShell"
+requires-python = ">=3.10"
+dependencies = [
+    "aiohttp>=3.9.0",
+    "bcrypt>=4.0.0",
+    "qrcode>=7.4.2",
+    "psutil>=5.9.0",
+    "platformdirs>=3.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "pytest-aiohttp>=1.0",
+    "ruff>=0.4",
+    "pre-commit>=3.0",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+python_files = "test_*.py"
+python_functions = "test_*"
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = [
+    "E",     # pycodestyle errors
+    "F",     # pyflakes
+    "W",     # pycodestyle warnings
+    "I",     # isort
+    "UP",    # pyupgrade
+    "B",     # flake8-bugbear
+    "SIM",   # flake8-simplify
+    "RUF",   # ruff-specific rules
+]
+ignore = [
+    "E501",   # line too long (handled by formatter)
+    "B008",   # function call in default argument (common in aiohttp)
+    "UP007",  # use X | Y (keep Optional for readability)
+    "SIM108", # ternary operator (readability preference)
+]
+exclude = [
+    ".git",
+    ".venv",
+    "__pycache__",
+    "storage",
+    "shared",
+    "web",
+    "docs",
+    "tests/__pycache__",
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["server"]

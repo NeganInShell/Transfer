@@ -10,4 +10,10 @@ if [[ ! -d .venv ]]; then
 fi
 
 source .venv/bin/activate
+
+if [[ ! -f storage/certs/server.pem ]] || [[ ! -f storage/certs/server.key ]]; then
+  echo "Generating SSL certificates..."
+  python generate_ssl.py
+fi
+
 python run.py

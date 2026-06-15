@@ -9,5 +9,5 @@ source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 
-echo "Negan Transfer installed successfully."
+echo "Transfer installed successfully."
 echo "Run ./start.sh to launch the app."

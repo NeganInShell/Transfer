@@ -14,7 +14,7 @@ def safe_join_path(base: Path, user_path: str) -> Path | None:
         base = base.resolve()
         target = (base / user_path).resolve()
 
-        if not str(target).startswith(str(base)):
+        if not target.is_relative_to(base):
             return None
 
         return target

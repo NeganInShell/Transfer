@@ -1,9 +1,9 @@
+import asyncio
+import inspect
 import json
 import socket
-import threading
 import time
 from dataclasses import asdict, dataclass
-from typing import Dict, List
 
 from ..config import (
     APP_AUTHOR,
@@ -34,34 +34,40 @@ class DiscoveryService:
         self.ip = get_local_ip()
         self._name_provider = name_provider or (lambda: APP_NAME)
         self._port_provider = port_provider or (lambda: PORT)
-        self._peers: Dict[str, PeerInfo] = {}
-        self._lock = threading.Lock()
-        self._stop = threading.Event()
-        self._threads: List[threading.Thread] = []
+        self._peers: dict[str, PeerInfo] = {}
+        self._tasks: list[asyncio.Task] = []
+        self._stop_event = asyncio.Event()
 
     def start(self):
-        if self._threads:
+        if self._tasks:
             return
-        self._stop.clear()
-        self._threads = [
-            threading.Thread(target=self._broadcast_loop, daemon=True),
-            threading.Thread(target=self._listen_loop, daemon=True),
-            threading.Thread(target=self._cleanup_loop, daemon=True),
+        self._stop_event.clear()
+        loop = asyncio.get_running_loop()
+        self._tasks = [
+            loop.create_task(self._broadcast_loop()),
+            loop.create_task(self._listen_loop()),
+            loop.create_task(self._cleanup_loop()),
         ]
-        for thread in self._threads:
-            thread.start()
 
     def stop(self):
-        self._stop.set()
-        self._threads = []
+        self._stop_event.set()
+        for task in self._tasks:
+            task.cancel()
+        self._tasks = []
 
-    def _build_payload(self):
+    async def _call_provider(self, provider):
+        if inspect.iscoroutinefunction(provider):
+            return await provider()
+        return provider()
+
+    async def _build_payload(self):
         ip = get_local_ip()
-        port = self._port_provider()
+        port = await self._call_provider(self._port_provider)
+        name = await self._call_provider(self._name_provider)
         self.ip = ip
         return {
             'magic': DISCOVERY_MAGIC,
-            'name': self._name_provider(),
+            'name': name,
             'author': APP_AUTHOR,
             'host': self.hostname,
             'ip': ip,
@@ -70,54 +76,53 @@ class DiscoveryService:
             'timestamp': time.time(),
         }
 
-    def _broadcast_loop(self):
+    async def _broadcast_loop(self):
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.setblocking(False)
         try:
-            while not self._stop.is_set():
-                payload = json.dumps(self._build_payload()).encode('utf-8')
-                sock.sendto(payload, ('255.255.255.255', DISCOVERY_PORT))
-                self._register_peer(json.loads(payload.decode('utf-8')))
-                self._stop.wait(DISCOVERY_INTERVAL)
-        except OSError:
-            pass
+            while not self._stop_event.is_set():
+                payload = json.dumps(await self._build_payload()).encode('utf-8')
+                try:
+                    sock.sendto(payload, ('255.255.255.255', DISCOVERY_PORT))
+                    self._register_peer(json.loads(payload.decode('utf-8')))
+                except Exception:
+                    pass
+                await asyncio.sleep(DISCOVERY_INTERVAL)
         finally:
             sock.close()
 
-    def _listen_loop(self):
+    async def _listen_loop(self):
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.setblocking(False)
         try:
             sock.bind(('', DISCOVERY_PORT))
-            sock.settimeout(1.0)
-            while not self._stop.is_set():
+            loop = asyncio.get_running_loop()
+            while not self._stop_event.is_set():
                 try:
-                    data, _ = sock.recvfrom(8192)
-                except socket.timeout:
+                    data = await loop.sock_recv(sock, 8192)
+                except Exception:
+                    await asyncio.sleep(0.1)
                     continue
-                except OSError:
-                    break
-
                 try:
                     payload = json.loads(data.decode('utf-8'))
                 except (UnicodeDecodeError, json.JSONDecodeError):
                     continue
-
                 if payload.get('magic') != DISCOVERY_MAGIC:
                     continue
                 self._register_peer(payload)
         finally:
             sock.close()
 
-    def _cleanup_loop(self):
-        while not self._stop.is_set():
+    async def _cleanup_loop(self):
+        while not self._stop_event.is_set():
             now = time.time()
-            with self._lock:
-                expired = [key for key, peer in self._peers.items() if now - peer.last_seen > DISCOVERY_TTL]
-                for key in expired:
-                    self._peers.pop(key, None)
-            self._stop.wait(2)
+            expired = [key for key, peer in self._peers.items() if now - peer.last_seen > DISCOVERY_TTL]
+            for key in expired:
+                self._peers.pop(key, None)
+            await asyncio.sleep(2)
 
     def _register_peer(self, payload):
         ip = payload.get('ip')
@@ -134,9 +139,7 @@ class DiscoveryService:
             last_seen=time.time(),
         )
         key = f'{peer.ip}:{peer.port}'
-        with self._lock:
-            self._peers[key] = peer
+        self._peers[key] = peer
 
     def get_peers(self):
-        with self._lock:
-            return [asdict(peer) for peer in sorted(self._peers.values(), key=lambda item: (item.ip != self.ip, item.host))]
+        return [asdict(peer) for peer in sorted(self._peers.values(), key=lambda item: (item.ip != self.ip, item.host))]

@@ -1,6 +1,6 @@
 #!/bin/bash
 # =====================================================
-# 📤 Negan Transfer — Push All Code to GitHub
+# 📤 Transfer — Push All Code to GitHub
 # =====================================================
 
 set -e

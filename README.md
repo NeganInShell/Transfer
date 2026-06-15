@@ -1,75 +1,180 @@
-# Negan Transfer
+# Transfer
 
-Created by `NeganInShell`
+Fast local network file transfer between phones, laptops, and desktop computers.
 
-## فارسی
+Created by **NeganInShell**
 
-نگن ترنسفر یک ابزار انتقال فایل داخل شبکه محلی است که بین گوشی، لپ‌تاپ و کامپیوتر کار می‌کند.
+> **Warning**: This application is designed for local network use only. Do not expose it to the public internet.
 
-### شیوه کار پروژه
-1. سرور را با اجرای `python run.py` یا `./start.sh` بالا می‌آوری.
-2. روی دستگاهی که فایل‌ها باید روی آن دریافت شوند، آدرس LAN برنامه باز می‌شود.
-3. هر دستگاهی که وارد برنامه می‌شود، اول در صفحه ورود اسم خودش را وارد می‌کند.
-4. بعد از ورود، کاربر وارد داشبورد اصلی می‌شود.
-5. در داشبورد:
-   - در بخش `انتقال` فایل یا پوشه آپلود می‌شود.
-   - در بخش `فایل‌ها` فایل‌های دریافت‌شده نمایش داده می‌شوند.
-   - در بخش `دستگاه‌ها` دستگاه‌های متصل و دستگاه‌های شبکه دیده می‌شوند.
-   - در بخش `تنظیمات` نام سرور، زبان، بازه بروزرسانی و پورت تنظیم می‌شود.
-6. در دسکتاپ، جابه‌جایی بین بخش‌ها از طریق نوار بالا انجام می‌شود.
-7. در موبایل، همین بخش‌ها داخل سایدبار ریسپانسیو قرار دارند.
-8. فایل‌های آپلودشده داخل پوشه `shared/` ذخیره می‌شوند.
-9. برای دانلود چند فایل با هم، امکان ساخت ZIP موقت وجود دارد.
+## Features
 
-### اجرای پروژه
+- Upload/download files and folders
+- Drag & drop support
+- Multi-file ZIP download
+- WebSocket real-time updates
+- Device discovery on LAN
+- QR code for quick connection
+- HTTPS with self-signed certificates
+- CSRF protection and rate limiting
+- File management: delete, rename, create folder
+- Share links with expiration
+- Search, sort, and filter files
+- Duplicate file detection
+- 5 themes + auto system theme + custom background
+- Translations (English / Farsi)
+- Hardware info display
+- CLI companion tool
+- Folder sync mode
+- Chat between devices
+- Network speed test
+- Remote camera/screen viewing
+- Document preview (PDF, text, code)
+- Keyboard shortcuts
+- Speed limits for upload/download
+- PWA support
+
+## Quick Start
+
+### Prerequisites
+
+- Python 3.10+
+- pip
+
+### Install
+
 ```bash
 ./install.sh
-./start.sh
 ```
-یا:
+
+Or manually:
+
 ```bash
-python run.py
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
 ```
-
-### نکته مهم
-- همه دستگاه‌ها باید روی یک شبکه محلی یا Wi-Fi مشترک باشند.
-- اگر پورت را در تنظیمات تغییر بدهی، باید برنامه را یک‌بار ری‌استارت کنی.
-
----
-
-## English
-
-Negan Transfer is a local network file transfer tool that works between phones, laptops, and desktop computers.
-
-### How The Project Works
-1. You start the server with `python run.py` or `./start.sh`.
-2. The LAN address is opened on the device that should receive files.
-3. Every device entering the app first types its device name on the welcome screen.
-4. After that, the user enters the main dashboard.
-5. Inside the dashboard:
-   - The `Transfer` section is used to upload files or folders.
-   - The `Files` section shows received files.
-   - The `Devices` section shows connected devices and LAN-discovered devices.
-   - The `Settings` section is used for server name, language, refresh interval, and port.
-6. On desktop, navigation is shown in the top navbar.
-7. On mobile, the same sections are shown inside a responsive sidebar.
-8. Uploaded files are stored in the `shared/` directory.
-9. Temporary ZIP bundles can be generated for downloading multiple files together.
 
 ### Run
+
 ```bash
-./install.sh
 ./start.sh
 ```
+
 Or:
+
 ```bash
 python run.py
 ```
 
-### Important Notes
-- All devices must be connected to the same local network or Wi-Fi.
-- If you change the port in Settings, restart the app once to apply it.
-# negan-transfer
-# Transfer
-# Transfer
-# Transfer
+The server starts on `http://0.0.0.0:8000` by default. Open the LAN URL shown in the terminal on any device on the same network.
+
+## HTTPS
+
+Self-signed certificates are generated automatically. For Android, install the root CA certificate:
+
+1. Open `http://<server-ip>:8000` on your phone
+2. Go to Settings > Install HTTPS Certificate
+3. Download and install the root CA certificate
+4. Now `https://<server-ip>:8443` works without browser warnings
+
+## CLI Usage
+
+```bash
+# Connect to a server
+./transfer connect http://192.168.1.5:8000
+
+# Send files
+./transfer send photo.jpg
+./transfer send ./my_folder/
+
+# List available files
+./transfer list
+
+# Download a file
+./transfer get photo.jpg
+
+# Check server status
+./transfer status
+```
+
+## Keyboard Shortcuts
+
+| Shortcut | Action |
+|----------|--------|
+| `Ctrl+1-5` | Navigate to sections |
+| `Ctrl+F` | Search files |
+| `Ctrl+U` | Open file picker |
+| `Escape` | Close modal |
+| `/` | Quick search |
+
+## Development
+
+### Run Tests
+
+```bash
+source .venv/bin/activate
+pip install -e ".[dev]"
+pytest
+```
+
+### Lint
+
+```bash
+pip install ruff
+ruff check server/ tests/
+```
+
+### Project Structure
+
+```
+transfer/
+├── server/              # Python backend (aiohttp)
+│   ├── main.py          # Routes and server startup
+│   ├── handler.py       # File operations
+│   ├── auth.py          # Session management
+│   ├── config.py        # Configuration
+│   ├── hardware.py      # Hardware detection
+│   ├── security.py      # CSRF and rate limiting
+│   ├── websocket.py     # Real-time communication
+│   └── services/        # Chat, sync, discovery, clients, settings
+├── web/                 # Frontend (HTML/CSS/JS)
+│   ├── index.html       # Main page
+│   ├── app.js           # Application logic
+│   ├── style.css        # Themes and styles
+│   └── translations.js  # Multi-language support
+├── tests/               # Test suite
+├── transfer-cli.py      # CLI companion tool
+├── pyproject.toml       # Project configuration
+├── SECURITY.md          # Security policy
+└── requirements.txt     # Python dependencies
+```
+
+## Security
+
+See [SECURITY.md](SECURITY.md) for the security policy and threat model.
+
+Key security features:
+- Path traversal protection
+- XSS prevention (all user content escaped)
+- CSRF protection on state-changing endpoints
+- Rate limiting per IP
+- Session-based authentication
+- HTTPS support
+
+## Troubleshooting
+
+### Page is black on mobile
+Clear browser cache or try incognito mode.
+
+### Files not showing
+Ensure all devices are on the same network/Wi-Fi.
+
+### HTTPS certificate warning
+Install the root CA certificate from Settings > SSL Setup.
+
+### Port change not applied
+Restart the server after changing the port in Settings.
+
+## License
+
+This project is open source. Created by NeganInShell.
