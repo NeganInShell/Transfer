@@ -4,7 +4,346 @@ Fast local network file transfer between phones, laptops, and desktop computers.
 
 Created by **NeganInShell**
 
-> **Warning**: This application is designed for local network use only. Do not expose it to the public internet.
+> **هشدار / Warning:** This application is designed for local network use only. Do not expose it to the public internet.
+> این برنامه فقط برای شبکه محلی (LAN) طراحی شده است. آن را در اینترنت عمومی در دسترس قرار ندهید.
+
+---
+
+## فهرست (Persian)
+
+- [ویژگی‌ها](#ویژگی‌ها)
+- [پیش‌نیازها](#پیش‌نیازها)
+- [نصب روی توزیع‌های لینوکس](#نصب-روی-توزیع‌های-لینوکس)
+  - [Ubuntu / Debian](#ubuntu--debian)
+  - [Fedora / RHEL / CentOS](#fedora--rhel--centos)
+  - [Arch Linux / Manjaro](#arch-linux--manjaro)
+  - [openSUSE](#opensuse)
+- [نصب روی ویندوز](#نصب-روی-ویندوز)
+- [اجرای برنامه](#اجرای-برنامه)
+- [دسترسی از گوشی (مشکل باز نشدن روی موبایل)](#دسترسی-از-گوشی-مشکل-باز-نشدن-روی-موبایل)
+- [HTTPS و گواهی‌نامه](#https-و-گواهی‌نامه)
+- [ابزار خط فرمان (CLI)](#ابزار-خط-فرمان-cli)
+- [رفع اشکال](#رفع-اشکال)
+- [امنیت](#امنیت)
+- [مجوز](#مجوز)
+
+---
+
+## ویژگی‌ها
+
+- آپلود/دانلود فایل‌ها و پوشه‌ها
+- پشتیبانی از کشیدن و رها کردن (Drag & Drop)
+- دانلود چندفایله به صورت ZIP
+- به‌روزرسانی لحظه‌ای با WebSocket
+- کشف خودکار دستگاه‌ها در شبکه محلی (LAN)
+- کد QR برای اتصال سریع
+- پشتیبانی از HTTPS با گواهی‌نامه خودامضا (self-signed)
+- محافظت CSRF و محدودیت نرخ درخواست (Rate Limiting)
+- مدیریت فایل: حذف، تغییر نام، ساخت پوشه
+- لینک اشتراک‌گذاری با زمان انقضا
+- جستجو، مرتب‌سازی و فیلتر فایل‌ها
+- تشخیص فایل تکراری
+- ۵ تم + تم خودکار سیستم + پس‌زمینه دلخواه
+- ترجمه (انگلیسی / فارسی)
+- نمایش اطلاعات سخت‌افزار
+- ابزار همراه خط فرمان (CLI)
+- حالت همگام‌سازی پوشه (آزمایشی)
+- چت بین دستگاه‌ها
+- تست سرعت شبکه
+- مشاهده دوربین/صفحه‌نمایش از راه دور
+- پیش‌نمایش اسناد (PDF، متن، کد)
+- میانبرهای صفحه‌کلید
+- محدودیت سرعت آپلود/دانلود
+- پشتیبانی PWA (نصب به عنوان اپلیکیشن)
+
+---
+
+## پیش‌نیازها
+
+- پایتون (Python) نسخه ۳.۱۰ یا بالاتر
+- `pip` (نصب‌کننده بسته‌های پایتون)
+- دسترسی به شبکه محلی یکسان بین دستگاه‌ها
+- (اختیاری برای HTTPS معتبر) ابزار `mkcert` یا `openssl`
+
+---
+
+## نصب روی توزیع‌های لینوکس
+
+ابتدا پیش‌نیازهای عمومی را نصب کنید، سپس طبق توزیع خود پیش بروید.
+
+### Ubuntu / Debian
+
+```bash
+# نصب پایتون و ابزارهای مورد نیاز
+sudo apt update
+sudo apt install -y python3 python3-venv python3-pip git
+
+# اجرای نصب‌کننده
+./install.sh
+```
+
+اگر `python3-venv` نصب نباشد، خطای «ensurepip is not available» دریافت می‌کنید؛ با دستور بالا نصب می‌شود.
+
+### Fedora / RHEL / CentOS
+
+```bash
+# نصب پایتون
+sudo dnf install -y python3 python3-pip git
+
+# اجرای نصب‌کننده
+./install.sh
+```
+
+در RHEL/CentOS ممکن است لازم باشد مخزن «EPEL» فعال شود:
+```bash
+sudo dnf install -y epel-release
+```
+
+### Arch Linux / Manjaro
+
+```bash
+# نصب پایتون
+sudo pacman -S --needed python git
+
+# اجرای نصب‌کننده
+./install.sh
+```
+
+### openSUSE
+
+```bash
+# نصب پایتون
+sudo zypper install -y python3 python3-pip git
+
+# اجرای نصب‌کننده
+./install.sh
+```
+
+> **نکته برای همه توزیع‌ها:** اسکریپت `install.sh` یک محیط مجازی (virtualenv) در پوشه `.venv` می‌سازد و بسته‌ها را نصب می‌کند. نیازی به نصب سراسری بسته‌ها نیست.
+
+---
+
+## نصب روی ویندوز
+
+۱. **نصب Python:** از [python.org](https://www.python.org/downloads/windows/) آخرین نسخه Python 3.10+ را دانلود و نصب کنید.
+   حتماً گزینه‌ی **«Add python.exe to PATH»** را در اول صفحه نصب تیک بزنید.
+
+۲. **نصب Git for Windows (اختیاری):** از [git-scm.com](https://git-scm.com/) نصب کنید (برای دریافت پروژه).
+
+۳. **باز کردن Terminal:**
+   - دکمه‌ی `Win` را بزنید، عبارت `PowerShell` را تایپ کنید و Enter بزنید.
+   - یا با راست‌کلیک روی پوشه پروژه، گزینه‌ی «Open in Terminal» را انتخاب کنید.
+
+۴. **نصب:**
+
+   در PowerShell داخل پوشه پروژه:
+
+   ```powershell
+   python -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   python -m pip install --upgrade pip
+   python -m pip install -r requirements.txt
+   python generate_icons.py
+   ```
+
+   اگر با خطای اجرای اسکریپت (Execution Policy) مواجه شدید:
+
+   ```powershell
+   Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+   .\.venv\Scripts\Activate.ps1
+   ```
+
+۵. **اجرا:**
+
+   ```powershell
+   python generate_ssl.py
+   python run.py
+   ```
+
+   یا به سادگی:
+
+   ```powershell
+   python run.py
+   ```
+
+   (در اولین اجرا، گواهی‌نامه‌های SSL در صورت نبودن ساخته می‌شوند.)
+
+> در ویندوز، آدرس LAN معمولاً به درستی شناسایی می‌شود. اگر آنتی‌ویروس یا Windows Defender فایروال دارد،
+> اجازه دسترسی به پورت ۸۰۰۰ را برای شبکه خصوصی (Private) بدهید.
+
+---
+
+## اجرای برنامه
+
+روی لینوکس:
+
+```bash
+./start.sh
+# یا:
+python run.py
+```
+
+روی ویندوز:
+
+```powershell
+python run.py
+```
+
+سرور روی `http://0.0.0.0:8000` (و در صورت وجود گواهی، `https://0.0.0.0:8443`) اجرا می‌شود.
+آدرس LAN که در ترمینال نمایش داده می‌شود را روی هر دستگاهی در همان شبکه باز کنید.
+
+> **نکته:** هنگام اجرا، برنامه ابتدا بررسی می‌کند که پورت ۸۰۰۰ (و ۸۴۴۳) آزاد باشد؛
+> اگر نمونهٔ قبلی سرور هنوز در حال اجرا باشد، آن را به‌صورت خودکار می‌بندد (`address already in use` رخ نمی‌دهد).
+> برای خاموشی، کافیست `Ctrl+C` بزنید؛ سرور بدون لاگ کثیف و با پیام «Goodbye» خاموش می‌شود.
+
+---
+
+## دسترسی از گوشی (مشکل باز نشدن روی موبایل)
+
+اگر صفحه روی گوشی باز نمی‌شود یا سیاه نمایش داده می‌شود، موارد زیر را بررسی کنید:
+
+1. **یکی بودن شبکه (Wi-Fi):** گوشی و کامپیوتر باید روی یک شبکه Wi-Fi / LAN باشند.
+   شبکه‌های مهمان (Guest) یا داده‌ی موبایل (LTE/4G/5G) معمولاً اجازه ارتباط دستگاه‌ها را نمی‌دهند.
+
+2. **آدرس صحیح:** از همان آدرسی استفاده کنید که در ترمینال چاپ شده است
+   (مثلاً `http://192.168.1.10:8000`). برنامه بهترین آدرس LAN را تشخیص می‌دهد،
+   اما اگر درون ماشین مجازی (VM)، داکر (Docker) یا پشت VPN هستید، ممکن است آدرس اشتباهی نمایش دهد.
+   در آن صورت آدرس LAN واقعی کامپیوتر میزبان را وارد کنید.
+
+3. **فایروال (دیوار آتش):** پورت ۸۰۰۰ (و ۸۴۴۳ برای HTTPS) باید باز باشد.
+
+   - **UFw (اکثر اوبونتوها):**
+     ```bash
+     sudo ufw allow 8000/tcp
+     sudo ufw allow 8443/tcp
+     ```
+   - **firewalld (Fedora/RHEL/CentOS):**
+     ```bash
+     sudo firewall-cmd --add-port=8000/tcp --permanent
+     sudo firewall-cmd --add-port=8443/tcp --permanent
+     sudo firewall-cmd --reload
+     ```
+   - **Arch / openSUSE:** با `iptables` یا رابط گرافیکی دیوار آتش پورت‌ها را باز کنید.
+   - **ویندوز:** در Windows Defender Firewall اجازه دسترسی به پورت ۸۰۰۰ را بدهید.
+
+4. **کش مرورگر:** اگر صفحه سیاه ماند، کش را پاک کنید یا در حالت ناشناس (Incognito) باز کنید.
+   (لایه‌ی بارگذاری دیباگ اکنون به صورت خودکار حذف می‌شود تا صفحه هرگز سیاه نماند.)
+
+5. **HTTPS روی موبایل:** برای دوربین/صفحه‌نمایش از راه دور، HTTPS لازم است.
+   در اندروید، گواهی‌نامه ریشه (CA) را از بخش تنظیمات نصب کنید (به بخش HTTPS مراجعه کنید).
+
+---
+
+## HTTPS و گواهی‌نامه
+
+گواهی‌نامه‌های خودامضا به صورت خودکار ساخته می‌شوند. برای اندروید:
+
+1. در گوشی آدرس `http://<server-ip>:8000` را باز کنید.
+2. به بخش تنظیمات (Settings) بروید و «Install HTTPS Certificate» را انتخاب کنید.
+3. فایل ریشه CA را دانلود و نصب کنید.
+4. حالا `https://<server-ip>:8443` بدون هشدار مرورگر باز می‌شود.
+
+اگر `mkcert` نصب باشد، گواهی معتبرتری ساخته می‌شود:
+```bash
+# نصب mkcert (مثال اوبونتو)
+sudo apt install -y mkcert libnss3-tools
+mkcert -install
+./start.sh
+```
+
+---
+
+## ابزار خط فرمان (CLI)
+
+```bash
+# اتصال به سرور
+./transfer-cli.py connect http://192.168.1.5:8000
+
+# ارسال فایل‌ها
+./transfer-cli.py send photo.jpg
+./transfer-cli.py send ./my_folder/
+
+# لیست فایل‌های موجود
+./transfer-cli.py list
+
+# دانلود یک فایل
+./transfer-cli.py get photo.jpg
+
+# بررسی وضعیت سرور
+./transfer-cli.py status
+```
+
+---
+
+## رفع اشکال
+
+### صفحه روی موبایل سیاه است
+کش مرورگر را پاک کنید یا در حالت ناشناس باز کنید. لایه بارگذاری دیباگ اکنون خودکار حذف می‌شود.
+
+### فایل‌ها نمایش داده نمی‌شوند
+مطمئن شوید همه دستگاه‌ها روی یک شبکه/Wi-Fi هستند.
+همهٔ دستگاه‌های لاگین‌شده یک فضای اشتراکی واحد دارند: فایلی که از گوشی آپلود می‌کنید
+روی کامپیوتر (و برعکس) هم دیده و دانلود می‌شود. اگر فایلی پس از آپلود ظاهر نشد،
+صفحه را رفرش کنید (بروزرسانی لحظه‌ای با WebSocket انجام می‌شود).
+
+### هشدار گواهی HTTPS
+گواهی ریشه CA را از بخش Settings > SSL Setup نصب کنید.
+
+### تغییر پورت اعمال نمی‌شود
+پس از تغییر پورت در تنظیمات، سرور را مجدداً راه‌اندازی کنید.
+
+### تست سرعت کار نمی‌کند
+هم‌اکنون تست سرعت دانلود/آپلود اصلاح شده و به درستی کار می‌کند.
+
+---
+
+## امنیت
+
+ویژگی‌های امنیتی کلیدی:
+
+- محافظت در برابر Path Traversal
+- جلوگیری از XSS (تمام محتوای کاربر escapes می‌شود)
+- محافظت CSRF روی endpoint‌های تغییر‌دهنده وضعیت
+- محدودیت نرخ درخواست (Rate Limiting) به تفکیک IP
+- احراز هویت مبتنی بر نشست (Session)
+- پشتیبانی HTTPS
+
+---
+
+## مجوز
+
+این پروژه متن‌باز است. ساخته شده توسط NeganInShell.
+
+---
+---
+
+# Transfer (English)
+
+Fast local network file transfer between phones, laptops, and desktop computers.
+
+Created by **NeganInShell**
+
+> **Warning:** This application is designed for local network use only. Do not expose it to the public internet.
+
+## Table of Contents (English)
+
+- [Features](#features)
+- [Prerequisites](#prerequisites)
+- [Install on Linux distributions](#install-on-linux-distributions)
+  - [Ubuntu / Debian](#ubuntu--debian-1)
+  - [Fedora / RHEL / CentOS](#fedora--rhel--centos-1)
+  - [Arch Linux / Manjaro](#arch-linux--manjaro-1)
+  - [openSUSE](#opensuse-1)
+- [Install on Windows](#install-on-windows)
+- [Running the app](#running-the-app)
+- [Access from phone (page not loading on mobile)](#access-from-phone-page-not-loading-on-mobile)
+- [HTTPS and certificates](#https-and-certificates)
+- [CLI usage](#cli-usage)
+- [Troubleshooting](#troubleshooting)
+- [Security](#security-1)
+- [License](#license)
+
+---
 
 ## Features
 
@@ -24,7 +363,7 @@ Created by **NeganInShell**
 - Translations (English / Farsi)
 - Hardware info display
 - CLI companion tool
-- Folder sync mode
+- Folder sync mode (experimental)
 - Chat between devices
 - Network speed test
 - Remote camera/screen viewing
@@ -33,127 +372,243 @@ Created by **NeganInShell**
 - Speed limits for upload/download
 - PWA support
 
-## Quick Start
+---
 
-### Prerequisites
+## Prerequisites
 
 - Python 3.10+
-- pip
+- `pip`
+- Devices on the same local network
+- (optional, for trusted HTTPS) `mkcert` or `openssl`
 
-### Install
+---
+
+## Install on Linux distributions
+
+Install the common prerequisites first, then follow your distribution.
+
+### Ubuntu / Debian
 
 ```bash
-./install.sh
+sudo apt update
+sudo apt install -y python3 python3-venv python3-pip git
+
+# ./install.sh
 ```
 
-Or manually:
+If `python3-venv` is missing you will see "ensurepip is not available"; the command above installs it.
+
+### Fedora / RHEL / CentOS
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+sudo dnf install -y python3 python3-pip git
+
+# ./install.sh
 ```
 
-### Run
+On RHEL/CentOS you may need EPEL:
+```bash
+sudo dnf install -y epel-release
+```
+
+### Arch Linux / Manjaro
+
+```bash
+sudo pacman -S --needed python git
+
+# ./install.sh
+```
+
+### openSUSE
+
+```bash
+sudo zypper install -y python3 python3-pip git
+
+# ./install.sh
+```
+
+> **Note for all distros:** `install.sh` creates a virtualenv in `.venv` and installs dependencies there. No system-wide packages required.
+
+---
+
+## Install on Windows
+
+1. **Install Python:** download and install the latest Python 3.10+ from [python.org](https://www.python.org/downloads/windows/).
+   Make sure to tick **"Add python.exe to PATH"** on the first installer screen.
+
+2. **Install Git for Windows (optional):** from [git-scm.com](https://git-scm.com/) (to clone the project).
+
+3. **Open a Terminal:**
+   - Press `Win`, type `PowerShell`, press Enter.
+   - Or right-click the project folder and choose "Open in Terminal".
+
+4. **Install:**
+
+   Inside the project folder, in PowerShell:
+
+   ```powershell
+   python -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   python -m pip install --upgrade pip
+   python -m pip install -r requirements.txt
+   python generate_icons.py
+   ```
+
+   If you hit a script-execution error:
+
+   ```powershell
+   Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+   .\.venv\Scripts\Activate.ps1
+   ```
+
+5. **Run:**
+
+   ```powershell
+   python generate_ssl.py
+   python run.py
+   ```
+
+   or simply:
+
+   ```powershell
+   python run.py
+   ```
+
+   (on first run, SSL certificates are generated automatically if missing.)
+
+> On Windows the LAN address is usually detected correctly. If Windows Defender Firewall blocks it,
+> allow access to port 8000 for the Private network.
+
+---
+
+## Running the app
+
+On Linux:
 
 ```bash
 ./start.sh
-```
-
-Or:
-
-```bash
+# or:
 python run.py
 ```
 
-The server starts on `http://0.0.0.0:8000` by default. Open the LAN URL shown in the terminal on any device on the same network.
+On Windows:
 
-## HTTPS
+```powershell
+python run.py
+```
 
-Self-signed certificates are generated automatically. For Android, install the root CA certificate:
+The server starts on `http://0.0.0.0:8000` (and, if certificates exist, `https://0.0.0.0:8443`).
+Open the LAN URL printed in the terminal on any device on the same network.
 
-1. Open `http://<server-ip>:8000` on your phone
-2. Go to Settings > Install HTTPS Certificate
-3. Download and install the root CA certificate
-4. Now `https://<server-ip>:8443` works without browser warnings
+> **Note:** on startup the server checks that ports 8000 (and 8443) are free; if a previous
+> instance is still running it is killed automatically (no `address already in use` error).
+> To stop, just press `Ctrl+C` — the server shuts down cleanly with a `Goodbye` message.
 
-## CLI Usage
+---
+
+## Access from phone (page not loading on mobile)
+
+If the page does not open on your phone, or shows black, check the following:
+
+1. **Same network (Wi-Fi):** the phone and the computer must be on the same Wi-Fi / LAN.
+   Guest networks or mobile data (LTE/4G/5G) usually isolate devices from each other.
+
+2. **Correct address:** use the exact LAN URL printed in the terminal
+   (e.g. `http://192.168.1.10:8000`). The app auto-detects the best LAN IP, but if you are
+   inside a VM, Docker, or behind a VPN, the printed address may be wrong. In that case use the
+   host computer's real LAN IP.
+
+3. **Firewall:** ports 8000 (and 8443 for HTTPS) must be open.
+
+   - **UFW (most Ubuntu):**
+     ```bash
+     sudo ufw allow 8000/tcp
+     sudo ufw allow 8443/tcp
+     ```
+   - **firewalld (Fedora/RHEL/CentOS):**
+     ```bash
+     sudo firewall-cmd --add-port=8000/tcp --permanent
+     sudo firewall-cmd --add-port=8443/tcp --permanent
+     sudo firewall-cmd --reload
+     ```
+   - **Arch / openSUSE:** open the ports via `iptables` or your firewall GUI.
+   - **Windows:** allow port 8000 in Windows Defender Firewall.
+
+4. **Browser cache:** if the page stays black, clear the cache or open it in Incognito mode.
+   (The debug boot overlay now auto-removes itself so the page can never get stuck black.)
+
+5. **HTTPS on mobile:** remote camera/screen requires HTTPS. On Android, install the root CA
+   certificate from Settings (see HTTPS section).
+
+---
+
+## HTTPS and certificates
+
+Self-signed certificates are generated automatically. For Android:
+
+1. Open `http://<server-ip>:8000` on your phone.
+2. Go to Settings > Install HTTPS Certificate.
+3. Download and install the root CA certificate.
+4. Now `https://<server-ip>:8443` works without browser warnings.
+
+If `mkcert` is available, a more trusted certificate is generated:
+```bash
+# example on Ubuntu
+sudo apt install -y mkcert libnss3-tools
+mkcert -install
+./start.sh
+```
+
+---
+
+## CLI usage
 
 ```bash
 # Connect to a server
-./transfer connect http://192.168.1.5:8000
+./transfer-cli.py connect http://192.168.1.5:8000
 
 # Send files
-./transfer send photo.jpg
-./transfer send ./my_folder/
+./transfer-cli.py send photo.jpg
+./transfer-cli.py send ./my_folder/
 
 # List available files
-./transfer list
+./transfer-cli.py list
 
 # Download a file
-./transfer get photo.jpg
+./transfer-cli.py get photo.jpg
 
 # Check server status
-./transfer status
+./transfer-cli.py status
 ```
 
-## Keyboard Shortcuts
+---
 
-| Shortcut | Action |
-|----------|--------|
-| `Ctrl+1-5` | Navigate to sections |
-| `Ctrl+F` | Search files |
-| `Ctrl+U` | Open file picker |
-| `Escape` | Close modal |
-| `/` | Quick search |
+## Troubleshooting
 
-## Development
+### Page is black on mobile
+Clear browser cache or try incognito mode. The debug boot overlay now auto-removes itself.
 
-### Run Tests
+### Files not showing
+Ensure all devices are on the same network/Wi-Fi.
+All signed-in devices share one common space: a file uploaded from your phone is visible
+and downloadable on the computer (and vice versa). If a file does not appear right after
+upload, refresh the page (real-time updates are pushed over WebSocket).
 
-```bash
-source .venv/bin/activate
-pip install -e ".[dev]"
-pytest
-```
+### HTTPS certificate warning
+Install the root CA certificate from Settings > SSL Setup.
 
-### Lint
+### Port change not applied
+Restart the server after changing the port in Settings.
 
-```bash
-pip install ruff
-ruff check server/ tests/
-```
+### Speed test not working
+The download/upload speed test has been fixed and now works correctly.
 
-### Project Structure
-
-```
-transfer/
-├── server/              # Python backend (aiohttp)
-│   ├── main.py          # Routes and server startup
-│   ├── handler.py       # File operations
-│   ├── auth.py          # Session management
-│   ├── config.py        # Configuration
-│   ├── hardware.py      # Hardware detection
-│   ├── security.py      # CSRF and rate limiting
-│   ├── websocket.py     # Real-time communication
-│   └── services/        # Chat, sync, discovery, clients, settings
-├── web/                 # Frontend (HTML/CSS/JS)
-│   ├── index.html       # Main page
-│   ├── app.js           # Application logic
-│   ├── style.css        # Themes and styles
-│   └── translations.js  # Multi-language support
-├── tests/               # Test suite
-├── transfer-cli.py      # CLI companion tool
-├── pyproject.toml       # Project configuration
-├── SECURITY.md          # Security policy
-└── requirements.txt     # Python dependencies
-```
+---
 
 ## Security
 
-See [SECURITY.md](SECURITY.md) for the security policy and threat model.
-
 Key security features:
+
 - Path traversal protection
 - XSS prevention (all user content escaped)
 - CSRF protection on state-changing endpoints
@@ -161,19 +616,7 @@ Key security features:
 - Session-based authentication
 - HTTPS support
 
-## Troubleshooting
-
-### Page is black on mobile
-Clear browser cache or try incognito mode.
-
-### Files not showing
-Ensure all devices are on the same network/Wi-Fi.
-
-### HTTPS certificate warning
-Install the root CA certificate from Settings > SSL Setup.
-
-### Port change not applied
-Restart the server after changing the port in Settings.
+---
 
 ## License
 

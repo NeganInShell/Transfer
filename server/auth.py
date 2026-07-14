@@ -71,11 +71,14 @@ def remove_session(token: str):
     sessions.pop(token, None)
 
 
+# All authenticated devices share a single file space so that a file uploaded
+# from one device (e.g. a phone) is visible and downloadable on another
+# (e.g. a computer). This is the core "transfer between devices" behaviour.
+SHARED_FILE_FOLDER = "shared"
+
+
 def get_session_device_folder(token: str) -> str:
-    session = get_session(token)
-    if not session:
-        return "default"
-    return session.get("device_id", "default")
+    return SHARED_FILE_FOLDER
 
 
 def load_password_hash() -> str | None:

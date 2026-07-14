@@ -14,6 +14,11 @@ WEB_CA_FILE = os.path.join(WEB_DIR, 'rootCA.pem')
 
 
 def get_local_ip():
+    try:
+        from server.network import get_local_ip as _get
+        return _get()
+    except Exception:
+        pass
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         s.connect(("8.8.8.8", 80))
