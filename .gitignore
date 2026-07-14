@@ -24,10 +24,13 @@ env/
 *.db
 *.sqlite
 *.sqlite3
-shared/log/
+shared/
 storage/
 *.tar
 *.zip
+
+# Test / build caches
+.pytest_cache/
 
 # Build files
 *.apk

@@ -1,7 +1,9 @@
 window.addEventListener('DOMContentLoaded', () => {
+    window._appBooted = true;
     if (window._boot) window._boot('DOMContentLoaded fired');
     const translations = window.NEGAN_TRANSLATIONS || {};
-    if (window._boot) window._boot('translations loaded: ' + (typeof translations.fa === 'object' ? 'OK' : 'MISSING'));    const CATEGORY_ORDER = ['images', 'videos', 'music', 'documents', 'archives', 'code', 'others'];
+    if (window._boot) window._boot('translations loaded: ' + (typeof translations.fa === 'object' ? 'OK' : 'MISSING'));
+    const CATEGORY_ORDER = ['images', 'videos', 'music', 'documents', 'archives', 'code', 'others'];
     const NAV_ITEMS = ['transfer', 'files', 'devices', 'remote', 'admin', 'settings'];
     const MAX_PARALLEL_UPLOADS = 3;
 
@@ -149,6 +151,7 @@ window.addEventListener('DOMContentLoaded', () => {
     }
 
     async function initAuth() {
+        authScreen.classList.add('hidden');
         if (window._boot) window._boot('initAuth() called');
         const status = await checkAuthStatus();
         if (window._boot) window._boot('auth status: pw=' + status.passwordRequired + ' sess=' + status.sessionValid);
@@ -173,8 +176,11 @@ window.addEventListener('DOMContentLoaded', () => {
     }
 
     function finishBoot() {
-        const overlay = document.getElementById('bootOverlay');
-        if (overlay) overlay.remove();
+        if (window._bootFailsafe) window._bootFailsafe();
+        else {
+            const overlay = document.getElementById('bootOverlay');
+            if (overlay) overlay.remove();
+        }
     }
 
     async function runStartupTask(name, task) {

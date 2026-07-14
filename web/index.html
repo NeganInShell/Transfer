@@ -2,13 +2,17 @@
 <html lang="fa" dir="rtl">
 <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
     <title>Transfer</title>
-    <link rel="stylesheet" href="style.css" />
+    <link rel="icon" href="icon-192.png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="icon-192.png" />
+    <link rel="manifest" href="manifest.json" />
+    <link rel="stylesheet" href="style.css?v=2" />
     <meta name="theme-color" content="#59d0ff" />
 </head>
 <body>
-<div id="bootOverlay" style="position:fixed;top:0;left:0;z-index:99999;background:rgba(0,0,0,0.85);color:#0f0;font:11px/1.4 monospace;padding:8px 12px;max-width:100vw;max-height:40vh;overflow:auto;pointer-events:none;">
+<div id="bootOverlay" style="position:fixed;left:12px;bottom:12px;z-index:99999;background:rgba(8,17,29,0.92);color:#9fe;border:1px solid rgba(89,208,255,0.25);border-radius:12px;font:11px/1.5 monospace;padding:8px 12px;max-width:90vw;max-height:40vh;overflow:auto;pointer-events:none;box-shadow:0 10px 30px rgba(0,0,0,0.4);">
 <div id="bootStage">BOOT 0: HTML parsed</div>
 <div id="bootError" style="color:#f44;"></div>
 <div id="bootApi" style="color:#ff0;"></div>
@@ -26,19 +30,41 @@ window._boot=function(s){stage++;stageEl.textContent='[BOOT '+stage+'] '+s;};
 window._bootErr=function(s){errorEl.textContent='ERR: '+s;};
 window._bootApi=function(s){apiEl.textContent='API: '+s;};
 window._bootWs=function(s){wsEl.textContent='WS: '+s;};
-window.onerror=function(m,s,l,c,e){errorEl.textContent='CRASH: '+m+' @'+s+':'+l;console.error('ONERROR',m,s,l,c,e);return false;};
-window.onunhandledrejection=function(e){errorEl.textContent='PROMISE: '+(e.reason&&e.reason.message||e.reason||'unknown');console.error('UNHANDLED',e);};
+window.onerror=function(m,s,l,c,e){errorEl.textContent='CRASH: '+m+' @'+s+':'+l;console.error('ONERROR',m,s,l,c,e);window._bootFailsafe();return false;};
+window.onunhandledrejection=function(e){errorEl.textContent='PROMISE: '+(e.reason&&e.reason.message||e.reason||'unknown');console.error('UNHANDLED',e);window._bootFailsafe();};
+window._bootFailsafe=function(){
+  if(overlay&&overlay.parentNode){overlay.parentNode.removeChild(overlay);}
+  var visible=['authScreen','welcomeScreen','dashboard'].some(function(id){
+    var el=document.getElementById(id);return el&&!el.classList.contains('hidden');
+  });
+  if(!visible){
+    var auth=document.getElementById('authScreen');
+    if(auth){
+      auth.classList.remove('hidden');
+      var s=document.getElementById('authSetup');var l=document.getElementById('authLogin');
+      if(s)s.classList.remove('hidden');if(l)l.classList.add('hidden');
+    }
+  }
+};
+setTimeout(function(){
+  if(!window._appBooted){
+    if(overlay){
+      errorEl.textContent='app.js did not start. If buttons do not work, clear the browser cache or try another browser.';
+    }
+  }
+  window._bootFailsafe();
+},6000);
 window._boot('HTML parsed, overlay active');
 })();
 </script>
 <div class="app-bg"></div>
 <div class="custom-bg-overlay" id="customBgOverlay"></div>
 <div class="shell">
-    <section id="authScreen" class="welcome-screen hidden">
+    <section id="authScreen" class="welcome-screen">
         <div class="welcome-card">
             <p class="eyebrow" data-i18n="eyebrow">LAN FILE TRANSFER</p>
             <h1 data-i18n="heroTitle">Transfer</h1>
-            <div id="authSetup" class="hidden">
+            <div id="authSetup">
                 <p class="subtitle" data-i18n="authSetupHint">Set a server password to protect your files.</p>
                 <form id="authSetupForm" class="device-form">
                     <label>
@@ -376,7 +402,7 @@ window._boot('HTML parsed, overlay active');
         </main>
     </section>
 </div>
-<script src="translations.js" defer></script>
-<script src="app.js" defer></script>
+<script src="translations.js?v=2" defer onerror="window._bootErr&&window._bootErr('translations.js failed to load (network/cache/HTTPS)')"></script>
+<script src="app.js?v=2" defer onerror="window._bootErr&&window._bootErr('app.js failed to load (network/cache/HTTPS)')"></script>
 </body>
 </html>

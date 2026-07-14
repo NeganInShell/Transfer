@@ -9,7 +9,12 @@ if [[ ! -d .venv ]]; then
   exit 1
 fi
 
+# shellcheck disable=SC1091
 source .venv/bin/activate
+
+if [[ ! -f web/icon-192.png ]] || [[ ! -f web/icon-512.png ]]; then
+  python generate_icons.py || true
+fi
 
 if [[ ! -f storage/certs/server.pem ]] || [[ ! -f storage/certs/server.key ]]; then
   echo "Generating SSL certificates..."

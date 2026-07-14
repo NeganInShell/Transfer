@@ -1,5 +1,9 @@
 import asyncio
+import os
+import re
+import signal
 import ssl
+import subprocess
 import time
 from contextlib import suppress
 from functools import wraps
@@ -355,21 +359,18 @@ async def chat_clear_handler(request: web.Request):
 
 @protect
 async def speed_test_handler(request: web.Request):
-    payload = await request.json() if request.content_length else {}
     chunk_size = 1024 * 1024
 
     start_time = time.time()
-    reader = await request.multipart()
     bytes_received = 0
-    while True:
-        part = await reader.next()
-        if part is None:
-            break
+    try:
         while True:
-            chunk = await part.read_chunk(chunk_size)
+            chunk = await request.content.read(chunk_size)
             if not chunk:
                 break
             bytes_received += len(chunk)
+    except Exception:
+        pass
     elapsed = time.time() - start_time
     speed = bytes_received / elapsed if elapsed > 0 else 0
 
@@ -383,8 +384,10 @@ async def speed_test_handler(request: web.Request):
 
 @protect
 async def speed_upload_test_handler(request: web.Request):
-    payload = await request.json()
-    size_mb = min(int(payload.get('sizeMb', 10)), 100)
+    try:
+        size_mb = min(int(request.query.get('sizeMb', 10)), 100)
+    except (TypeError, ValueError):
+        size_mb = 10
 
     async def stream_data():
         chunk = b'x' * (1024 * 1024)
@@ -393,11 +396,43 @@ async def speed_upload_test_handler(request: web.Request):
             yield chunk
             remaining -= 1
 
-    return web.StreamResponse(
-        body=stream_data(),
-        content_type='application/octet-stream',
-        headers={'Content-Length': str(size_mb * 1024 * 1024)},
+    chunk = b'x' * (1024 * 1024)
+    response = web.StreamResponse(
+        status=200,
+        headers={
+            'Content-Type': 'application/octet-stream',
+            'Content-Length': str(size_mb * 1024 * 1024),
+        },
     )
+    await response.prepare(request)
+    remaining = size_mb
+    while remaining > 0:
+        await response.write(chunk)
+        remaining -= 1
+    await response.write_eof()
+    return response
+
+
+def create_cache_control_middleware():
+    """Prevent browsers from caching HTML/JS/CSS.
+
+    A stale cached app.js is the most common cause of the page getting
+    "stuck" on mobile (the debug boot overlay never advances). Always serve
+    these assets fresh so updates are picked up immediately.
+    """
+    exempt_prefixes = ('/downloads/',)
+
+    @web.middleware
+    async def middleware(request: web.Request, handler):
+        response = await handler(request)
+        if request.path.startswith(exempt_prefixes):
+            return response
+        response.headers['Cache-Control'] = 'no-store'
+        response.headers.pop('ETag', None)
+        response.headers.pop('Last-Modified', None)
+        return response
+
+    return middleware
 
 
 def create_request_log_middleware():
@@ -415,9 +450,57 @@ def create_request_log_middleware():
     return middleware
 
 
+def _port_in_use(port: int) -> bool:
+    try:
+        out = subprocess.run(['ss', '-ltn'], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return f':{port} ' in out or f':{port}\n' in out
+
+
+def _free_port(port: int) -> None:
+    """Kill any process (other than ourselves) holding the given port so a
+    fresh start never fails with 'address already in use'."""
+    if not _port_in_use(port):
+        return
+    try:
+        out = subprocess.run(['ss', '-ltnp'], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return
+    self_pid = os.getpid()
+    for line in out.splitlines():
+        if f':{port}' not in line:
+            continue
+        match = re.search(r'pid=(\d+)', line)
+        if not match:
+            continue
+        pid = int(match.group(1))
+        if pid == self_pid:
+            continue
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            continue
+    for _ in range(25):
+        if not _port_in_use(port):
+            return
+        time.sleep(0.2)
+    for line in out.splitlines():
+        if f':{port}' not in line:
+            continue
+        match = re.search(r'pid=(\d+)', line)
+        if not match:
+            continue
+        pid = int(match.group(1))
+        if pid == self_pid:
+            continue
+        with suppress(OSError):
+            os.kill(pid, signal.SIGKILL)
+
+
 async def start_server():
     DISCOVERY.start()
-    app = web.Application(middlewares=[create_rate_limit_middleware(), create_csrf_middleware(), create_request_log_middleware()], client_max_size=10 * 1024 * 1024 * 1024)
+    app = web.Application(middlewares=[create_rate_limit_middleware(), create_csrf_middleware(), create_cache_control_middleware(), create_request_log_middleware()], client_max_size=10 * 1024 * 1024 * 1024)
     app.router.add_get('/', root_handler)
     app.router.add_get('/health', health_handler)
     app.router.add_get('/api/auth/status', auth_status_handler)
@@ -465,6 +548,9 @@ async def start_server():
     port = await _current_port()
     use_https = SSL_CERT_FILE.exists() and SSL_KEY_FILE.exists()
 
+    _free_port(port)
+    _free_port(HTTPS_PORT)
+
     site_http = web.TCPSite(runner, HOST, port)
     await site_http.start()
 
@@ -487,16 +573,28 @@ async def start_server():
     print('=' * 50 + '\n')
     create_and_show_qr(manual_url)
     print('\nShare the LAN URL above or use the in-page QR code.')
+    print("Press Ctrl+C to stop the server.\n")
+
+    stop_event = asyncio.Event()
+    loop = asyncio.get_event_loop()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        with suppress(NotImplementedError, RuntimeError):
+            loop.add_signal_handler(sig, stop_event.set)
 
     try:
-        await asyncio.Event().wait()
+        await stop_event.wait()
     except (KeyboardInterrupt, asyncio.CancelledError):
         pass
     finally:
+        server_name = await _current_server_name()
+        print('\nShutting down…')
         with suppress(Exception):
             DISCOVERY.stop()
         with suppress(Exception):
             await runner.cleanup()
+        print('\n' + '=' * 50)
+        print(f'  Goodbye! {server_name} stopped. See you next time.')
+        print('=' * 50 + '\n')
 
 
 def start():
