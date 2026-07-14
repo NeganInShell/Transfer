@@ -1,0 +1,5 @@
+aiohttp>=3.9.0
+bcrypt>=4.0.0
+qrcode>=7.4.2
+psutil>=5.9.0
+platformdirs>=3.0.0

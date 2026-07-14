@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <title>Transfer</title>
+    <link rel="icon" href="icon-192.png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="icon-192.png" />
+    <link rel="manifest" href="manifest.json" />
+    <link rel="stylesheet" href="style.css?v=2" />
+    <meta name="theme-color" content="#59d0ff" />
+</head>
+<body>
+<div id="bootOverlay" style="position:fixed;left:12px;bottom:12px;z-index:99999;background:rgba(8,17,29,0.92);color:#9fe;border:1px solid rgba(89,208,255,0.25);border-radius:12px;font:11px/1.5 monospace;padding:8px 12px;max-width:90vw;max-height:40vh;overflow:auto;pointer-events:none;box-shadow:0 10px 30px rgba(0,0,0,0.4);">
+<div id="bootStage">BOOT 0: HTML parsed</div>
+<div id="bootError" style="color:#f44;"></div>
+<div id="bootApi" style="color:#ff0;"></div>
+<div id="bootWs" style="color:#0af;"></div>
+</div>
+<script>
+(function(){
+var overlay=document.getElementById('bootOverlay');
+var stageEl=document.getElementById('bootStage');
+var errorEl=document.getElementById('bootError');
+var apiEl=document.getElementById('bootApi');
+var wsEl=document.getElementById('bootWs');
+var stage=0;
+window._boot=function(s){stage++;stageEl.textContent='[BOOT '+stage+'] '+s;};
+window._bootErr=function(s){errorEl.textContent='ERR: '+s;};
+window._bootApi=function(s){apiEl.textContent='API: '+s;};
+window._bootWs=function(s){wsEl.textContent='WS: '+s;};
+window.onerror=function(m,s,l,c,e){errorEl.textContent='CRASH: '+m+' @'+s+':'+l;console.error('ONERROR',m,s,l,c,e);window._bootFailsafe();return false;};
+window.onunhandledrejection=function(e){errorEl.textContent='PROMISE: '+(e.reason&&e.reason.message||e.reason||'unknown');console.error('UNHANDLED',e);window._bootFailsafe();};
+window._bootFailsafe=function(){
+  if(overlay&&overlay.parentNode){overlay.parentNode.removeChild(overlay);}
+  var visible=['authScreen','welcomeScreen','dashboard'].some(function(id){
+    var el=document.getElementById(id);return el&&!el.classList.contains('hidden');
+  });
+  if(!visible){
+    var auth=document.getElementById('authScreen');
+    if(auth){
+      auth.classList.remove('hidden');
+      var s=document.getElementById('authSetup');var l=document.getElementById('authLogin');
+      if(s)s.classList.remove('hidden');if(l)l.classList.add('hidden');
+    }
+  }
+};
+setTimeout(function(){
+  if(!window._appBooted){
+    if(overlay){
+      errorEl.textContent='app.js did not start. If buttons do not work, clear the browser cache or try another browser.';
+    }
+  }
+  window._bootFailsafe();
+},6000);
+window._boot('HTML parsed, overlay active');
+})();
+</script>
+<div class="app-bg"></div>
+<div class="custom-bg-overlay" id="customBgOverlay"></div>
+<div class="shell">
+    <section id="authScreen" class="welcome-screen">
+        <div class="welcome-card">
+            <p class="eyebrow" data-i18n="eyebrow">LAN FILE TRANSFER</p>
+            <h1 data-i18n="heroTitle">Transfer</h1>
+            <div id="authSetup">
+                <p class="subtitle" data-i18n="authSetupHint">Set a server password to protect your files.</p>
+                <form id="authSetupForm" class="device-form">
+                    <label>
+                        <span data-i18n="authPasswordLabel">Password</span>
+                        <input id="authSetupPassword" type="password" minlength="4" maxlength="128" required autocomplete="new-password" />
+                    </label>
+                    <div class="welcome-actions">
+                        <button id="langToggleBtn2" type="button" class="ghost-btn">English</button>
+                        <button type="submit" class="primary-btn" data-i18n="authSetPassword">Set Password</button>
+                    </div>
+                </form>
+            </div>
+            <div id="authLogin" class="hidden">
+                <p class="subtitle" data-i18n="authLoginHint">Enter the server password to continue.</p>
+                <form id="authLoginForm" class="device-form">
+                    <label>
+                        <span data-i18n="authPasswordLabel">Password</span>
+                        <input id="authLoginPassword" type="password" maxlength="128" required autocomplete="current-password" />
+                    </label>
+                    <p id="authError" class="muted" style="color:var(--danger);display:none"></p>
+                    <div class="welcome-actions">
+                        <button id="langToggleBtn3" type="button" class="ghost-btn">English</button>
+                        <button type="submit" class="primary-btn" data-i18n="authLogin">Login</button>
+                    </div>
+                </form>
+            </div>
+            <p class="welcome-note" data-i18n="welcomeNote">ساخته شده توسط NeganInShell</p>
+        </div>
+    </section>
+
+    <section id="welcomeScreen" class="welcome-screen hidden">
+        <div class="welcome-card">
+            <p class="eyebrow" data-i18n="eyebrow">LAN FILE TRANSFER</p>
+            <h1 data-i18n="heroTitle">Transfer</h1>
+            <p class="subtitle" data-i18n="welcomeSubtitle">قبل از ورود، اسم دستگاهت را وارد کن تا اتصال‌ها مرتب و واضح نمایش داده شوند.</p>
+            <form id="deviceForm" class="device-form">
+                <label>
+                    <span data-i18n="deviceNameLabel">اسم دستگاه</span>
+                    <input id="deviceNameField" type="text" maxlength="48" required />
+                </label>
+                <div class="welcome-actions">
+                    <button id="langToggleBtn" type="button" class="ghost-btn">English</button>
+                    <button type="submit" class="primary-btn" data-i18n="enterApp">ورود به برنامه</button>
+                </div>
+            </form>
+            <p class="welcome-note" data-i18n="welcomeNote">ساخته شده توسط NeganInShell</p>
+        </div>
+    </section>
+
+    <section id="dashboard" class="dashboard hidden">
+        <aside id="mobileSidebar" class="mobile-sidebar">
+            <div class="sidebar-head">
+                <strong id="sidebarDeviceName"></strong>
+                <button id="closeSidebarBtn" class="sidebar-close" type="button">×</button>
+            </div>
+            <nav id="mobileNav" class="sidebar-nav"></nav>
+            <div class="sidebar-divider"></div>
+            <div class="sidebar-footer">Transfer v1.0</div>
+        </aside>
+        <div id="sidebarBackdrop" class="sidebar-backdrop hidden"></div>
+
+        <header class="topbar">
+            <div class="brand-block">
+                <button id="openSidebarBtn" class="icon-btn mobile-only" type="button">☰</button>
+                <div>
+                    <p class="eyebrow" data-i18n="eyebrow">LAN FILE TRANSFER</p>
+                    <h2 id="serverNameHeading">Transfer</h2>
+                    <p id="connectedDeviceText" class="muted"></p>
+                </div>
+            </div>
+            <div class="topbar-actions">
+                <code id="serverUrl">Loading...</code>
+                <button id="copyUrlBtn" type="button" class="ghost-btn" data-i18n="copy">کپی</button>
+            </div>
+        </header>
+
+        <nav id="desktopNav" class="desktop-nav"></nav>
+
+        <main class="content-grid">
+            <section id="section-transfer" class="view-section active">
+                <div class="section-card hero-panel">
+                    <div>
+                        <h3 data-i18n="transferTitle">ارسال فایل</h3>
+                        <p class="muted" data-i18n="transferHint">فایل یا پوشه را بکش و رها کن، یا از دکمه‌های انتخاب استفاده کن.</p>
+                    </div>
+                    <div class="picker-row">
+                        <label class="primary-btn pick-btn">
+                            <span data-i18n="chooseFiles">انتخاب فایل</span>
+                            <input type="file" id="fileInput" multiple />
+                        </label>
+                        <label class="ghost-btn pick-btn">
+                            <span data-i18n="chooseFolder">انتخاب پوشه</span>
+                            <input type="file" id="folderInput" webkitdirectory directory multiple />
+                        </label>
+                    </div>
+                </div>
+
+                <div id="drop" class="drop-area" tabindex="0">
+                    <p class="drop-kicker" data-i18n="dropKicker">ارسال فایل به این دستگاه</p>
+                    <h3 data-i18n="dropTitle">فایل‌ها را اینجا رها کن</h3>
+                    <p class="muted" data-i18n="dropText">برای آپلود سریع از گوشی، لپ‌تاپ یا کامپیوتر</p>
+                </div>
+
+                <div class="section-card">
+                    <div class="section-head">
+                        <h3 data-i18n="uploadTitle">در حال آپلود</h3>
+                        <span id="uploadSummary" class="muted">آماده</span>
+                    </div>
+                    <div id="uploadList" class="list"></div>
+                </div>
+            </section>
+
+            <section id="section-files" class="view-section hidden">
+                <div class="section-card">
+                    <div class="section-head wrap-head">
+                        <div>
+                            <h3 data-i18n="filesTitle">فایل‌های موجود</h3>
+                            <span id="fileCount" class="muted">0 فایل</span>
+                        </div>
+                        <div class="actions-row">
+                            <button id="selectAllBtn" type="button" class="ghost-btn" data-i18n="selectAll">انتخاب همه</button>
+                            <button id="deleteSelectedBtn" type="button" class="danger-btn" data-i18n="deleteSelected">حذف انتخاب شده</button>
+                            <button id="downloadSelectedBtn" type="button" class="primary-btn" data-i18n="downloadSelected">دانلود انتخاب شده</button>
+                            <button id="createFolderBtn" type="button" class="ghost-btn" data-i18n="folderCreate">ایجاد پوشه</button>
+                            <button id="refreshBtn" type="button" class="ghost-btn" data-i18n="refresh">بروزرسانی</button>
+                            <button id="downloadZipBtn" type="button" class="primary-btn" data-i18n="zipSelected">دانلود ZIP</button>
+                        </div>
+                    </div>
+                    <div class="search-sort-row">
+                        <input id="fileSearchInput" type="text" data-i18n-placeholder="searchFiles" placeholder="جستجوی فایل..." class="search-input" />
+                        <select id="fileSortSelect" class="sort-select">
+                            <option value="date-desc" data-i18n="sortDateDesc">جدیدترین</option>
+                            <option value="date-asc" data-i18n="sortDateAsc">قدیمی‌ترین</option>
+                            <option value="name-asc" data-i18n="sortNameAsc">نام (الف-ی)</option>
+                            <option value="name-desc" data-i18n="sortNameDesc">نام (ی-الف)</option>
+                            <option value="size-desc" data-i18n="sortSizeDesc">بزرگترین</option>
+                            <option value="size-asc" data-i18n="sortSizeAsc">کوچکترین</option>
+                        </select>
+                    </div>
+                    <nav id="fileCategories" class="category-nav"></nav>
+                    <div id="receivedList" class="list"></div>
+                </div>
+            </section>
+
+            <section id="section-devices" class="view-section hidden">
+                <div class="dual-grid">
+                    <div class="section-card">
+                        <div class="section-head">
+                            <h3 data-i18n="clientsTitle">دستگاه‌های متصل</h3>
+                        </div>
+                        <div id="clientList" class="list"></div>
+                    </div>
+                    <div class="section-card">
+                        <div class="section-head">
+                            <h3 data-i18n="discoverTitle">دستگاه‌های شبکه</h3>
+                        </div>
+                        <div id="peerList" class="list"></div>
+                    </div>
+                    <div class="section-card">
+                        <div class="section-head">
+                            <h3 data-i18n="storageQuota">سهمیه حافظه</h3>
+                        </div>
+                        <div id="storageInfo" class="storage-info">
+                            <div class="storage-bar-wrap">
+                                <div id="storageBar" class="storage-bar"></div>
+                            </div>
+                            <p id="storageText" class="muted"></p>
+                        </div>
+                    </div>
+                    <div class="section-card">
+                        <div class="section-head">
+                            <h3 data-i18n="transferLog">تاریخچه انتقال</h3>
+                        </div>
+                        <div id="transferLogList" class="list transfer-log-list"></div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="section-remote" class="view-section hidden">
+                <div class="section-card">
+                    <div class="section-head">
+                        <h3 data-i18n="remoteTitle">کنترل از راه دور</h3>
+                    </div>
+                    <p class="muted" data-i18n="remoteHint">دوربین، صفحه‌نمایش و اطلاعات گوشی را از راه دور مشاهده کنید.</p>
+                    <div class="remote-controls">
+                        <button id="remoteCameraBtn" class="primary-btn" data-i18n="remoteCamera">📷 دوربین</button>
+                        <button id="remoteScreenBtn" class="primary-btn" data-i18n="remoteScreen">📱 صفحه‌نمایش</button>
+                        <button id="remoteFlashBtn" class="ghost-btn" data-i18n="remoteFlash">💡 فلاش</button>
+                        <button id="remoteStopBtn" class="danger-btn hidden" data-i18n="remoteStop">⏹ توقف</button>
+                    </div>
+                    <div id="remoteVideoContainer" class="remote-video-container hidden">
+                        <video id="remoteVideo" autoplay playsinline muted></video>
+                        <div id="remoteInfo" class="remote-info"></div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="section-settings" class="view-section hidden">
+                <div class="dual-grid single-start">
+                    <div class="section-card">
+                        <div class="section-head">
+                            <h3 data-i18n="settingsTitle">تنظیمات</h3>
+                            <span id="settingsStatus" class="muted"></span>
+                        </div>
+                        <form id="settingsForm" class="settings-grid">
+                            <label>
+                                <span data-i18n="settingsServerName">نام سرور</span>
+                                <input id="serverNameInput" name="serverName" type="text" maxlength="48" />
+                            </label>
+                            <label>
+                                <span data-i18n="settingsLanguage">زبان پیش‌فرض</span>
+                                <select id="defaultLanguageSelect" name="defaultLanguage">
+                                    <option value="fa">فارسی</option>
+                                    <option value="en">English</option>
+                                </select>
+                            </label>
+                            <label>
+                                <span data-i18n="settingsRefresh">بازه بروزرسانی</span>
+                                <input id="refreshIntervalInput" name="refreshInterval" type="number" min="2000" max="30000" step="500" />
+                            </label>
+                            <label>
+                                <span data-i18n="settingsPort">پورت دلخواه</span>
+                                <input id="preferredPortInput" name="preferredPort" type="number" min="1024" max="65535" />
+                            </label>
+                            <label>
+                                <span data-i18n="uploadSpeedLimit">محدودیت سرعت آپلود (MB/s, 0=نامحدود)</span>
+                                <input id="uploadSpeedLimitInput" name="uploadSpeedLimit" type="number" min="0" max="1000" value="0" />
+                            </label>
+                            <label>
+                                <span data-i18n="downloadSpeedLimit">محدودیت سرعت دانلود (MB/s, 0=نامحدود)</span>
+                                <input id="downloadSpeedLimitInput" name="downloadSpeedLimit" type="number" min="0" max="1000" value="0" />
+                            </label>
+                            <div class="actions-row">
+                                <button id="saveSettingsBtn" type="submit" class="primary-btn" data-i18n="saveSettings">ذخیره تنظیمات</button>
+                                <button id="clearHistoryBtn" type="button" class="danger-btn" data-i18n="clearHistory">پاک کردن تاریخچه</button>
+                                <button id="disconnectBtn" type="button" class="danger-btn" data-i18n="disconnect">قطع اتصال</button>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="section-card qr-card">
+                        <div class="section-head">
+                            <h3 data-i18n="qrTitle">QR</h3>
+                        </div>
+                        <div id="qrMount" class="qr-mount"></div>
+                        <p class="muted" id="connectionHint" data-i18n="connectionHint">این لینک را روی دستگاه دیگر در همان شبکه باز کن.</p>
+                    </div>
+                    <div class="section-card ssl-card" id="sslCard" style="display:none">
+                        <div class="section-head">
+                            <h3 data-i18n="sslSetupTitle">SSL Setup</h3>
+                        </div>
+                        <p class="muted" data-i18n="sslSetupHint"></p>
+                        <a id="caDownloadBtn" href="/api/ca-download" class="primary-btn" download style="text-align:center;display:block;text-decoration:none;" data-i18n="downloadCA"></a>
+                        <ol class="ssl-steps">
+                            <li data-i18n="sslStep1"></li>
+                            <li data-i18n="sslStep2"></li>
+                            <li data-i18n="sslStep3"></li>
+                            <li data-i18n="sslStep4"></li>
+                        </ol>
+                    </div>
+                    <div class="section-card">
+                        <div class="section-head">
+                            <h3 data-i18n="themeTitle">ظاهر برنامه</h3>
+                        </div>
+                        <div class="theme-selector" id="themeSelector">
+                            <div class="theme-option" data-theme="dark">
+                                <div class="theme-swatch swatch-dark"></div>
+                                <span class="theme-name" data-i18n="themeDark">تاریک</span>
+                            </div>
+                            <div class="theme-option" data-theme="dark-polished">
+                                <div class="theme-swatch swatch-polished"></div>
+                                <span class="theme-name" data-i18n="themePolished">تاریک پولیش</span>
+                            </div>
+                            <div class="theme-option" data-theme="space">
+                                <div class="theme-swatch swatch-space"></div>
+                                <span class="theme-name" data-i18n="themeSpace">فضایی</span>
+                            </div>
+                            <div class="theme-option" data-theme="iran">
+                                <div class="theme-swatch swatch-iran"></div>
+                                <span class="theme-name" data-i18n="themeIran">پرچم ایران</span>
+                            </div>
+                            <div class="theme-option" data-theme="light">
+                                <div class="theme-swatch swatch-light"></div>
+                                <span class="theme-name" data-i18n="themeLight">روشن</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="section-card">
+                        <div class="section-head">
+                            <h3 data-i18n="bgTitle">پس‌زمینه دلخواه</h3>
+                        </div>
+                        <p class="muted" data-i18n="bgHint">تصویر دلخواه خود را به عنوان پس‌زمینه انتخاب کنید.</p>
+                        <div class="bg-upload-zone" id="bgUploadZone" data-i18n="bgUpload">کلیک کنید یا تصویر را بکشید</div>
+                        <input type="file" id="bgFileInput" accept="image/*" style="display:none" />
+                        <div class="bg-preview" id="bgPreview" style="display:none"></div>
+                        <div class="actions-row" style="margin-top:10px">
+                            <button id="bgApplyBtn" type="button" class="primary-btn" data-i18n="bgApply">اعمال پس‌زمینه</button>
+                            <button id="bgClearBtn" type="button" class="ghost-btn" data-i18n="bgClear">پاک کردن</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="section-admin" class="view-section hidden">
+                <div class="dual-grid">
+                    <div class="section-card">
+                        <div class="section-head">
+                            <h3 data-i18n="adminTitle">پنل مدیریت</h3>
+                        </div>
+                        <p class="muted" data-i18n="adminHint"></p>
+                        <div id="adminDeviceList" class="list"></div>
+                    </div>
+                    <div class="section-card">
+                        <div class="section-head">
+                            <h3 data-i18n="speedTestTitle">تست سرعت</h3>
+                        </div>
+                        <p class="muted" data-i18n="speedTestHint"></p>
+                        <div class="remote-controls">
+                            <button id="speedTestBtn" class="primary-btn" data-i18n="speedTestRun">اجرای تست</button>
+                        </div>
+                        <div id="speedTestResult" class="muted" style="margin-top:12px"></div>
+                    </div>
+                    <div class="section-card">
+                        <div class="section-head">
+                            <h3 data-i18n="chatTitle">چت</h3>
+                        </div>
+                        <p class="muted" data-i18n="chatHint"></p>
+                        <div id="chatMessages" class="list" style="max-height:300px;overflow-y:auto;margin-bottom:12px"></div>
+                        <div class="search-sort-row">
+                            <input id="chatInput" type="text" data-i18n-placeholder="chatPlaceholder" placeholder="پیام..." class="search-input" />
+                            <button id="chatSendBtn" class="primary-btn" data-i18n="chatSend">ارسال</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </section>
+</div>
+<script src="translations.js?v=2" defer onerror="window._bootErr&&window._bootErr('translations.js failed to load (network/cache/HTTPS)')"></script>
+<script src="app.js?v=2" defer onerror="window._bootErr&&window._bootErr('app.js failed to load (network/cache/HTTPS)')"></script>
+</body>
+</html>
