@@ -65,6 +65,13 @@ CLIENTS = ClientRegistry()
 _settings_cache = {'serverName': APP_NAME, 'preferredPort': PORT}
 
 
+def _safe_print(*args, **kwargs):
+    try:
+        print(*args, **kwargs)
+    except Exception:
+        pass
+
+
 def _sync_name_provider():
     return _settings_cache['serverName']
 
@@ -442,10 +449,10 @@ def create_request_log_middleware():
         path = request.path
         try:
             response = await handler(request)
-            print(f'[REQ] {method} {path} → {response.status}')
+            _safe_print(f'[REQ] {method} {path} → {response.status}')
             return response
         except Exception as e:
-            print(f'[REQ] {method} {path} → ERROR: {e}')
+            _safe_print(f'[REQ] {method} {path} → ERROR: {e}')
             raise
     return middleware
 

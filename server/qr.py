@@ -13,7 +13,10 @@ def show_qr_ascii(data: str) -> None:
     )
     qr.add_data(data)
     qr.make(fit=True)
-    qr.print_ascii(invert=True)
+    try:
+        qr.print_ascii(invert=True)
+    except Exception:
+        pass
 
 
 def build_qr_svg(data: str) -> str:
