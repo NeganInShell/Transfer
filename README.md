@@ -19,6 +19,7 @@ Created by **NeganInShell**
   - [Arch Linux / Manjaro](#arch-linux--manjaro)
   - [openSUSE](#opensuse)
 - [نصب روی ویندوز](#نصب-روی-ویندوز)
+- [نسخهٔ نصب آمادهٔ ویندوز](#نسخه-نصب-آماده-ویندوز-بدون-نیاز-به-پایتون)
 - [اجرای برنامه](#اجرای-برنامه)
 - [دسترسی از گوشی (مشکل باز نشدن روی موبایل)](#دسترسی-از-گوشی-مشکل-باز-نشدن-روی-موبایل)
 - [HTTPS و گواهی‌نامه](#https-و-گواهی‌نامه)
@@ -170,6 +171,48 @@ sudo zypper install -y python3 python3-pip git
 
 > در ویندوز، آدرس LAN معمولاً به درستی شناسایی می‌شود. اگر آنتی‌ویروس یا Windows Defender فایروال دارد،
 > اجازه دسترسی به پورت ۸۰۰۰ را برای شبکه خصوصی (Private) بدهید.
+
+---
+
+## نسخهٔ نصب آمادهٔ ویندوز (بدون نیاز به پایتون)
+
+فایل نصب آمادهٔ ویندوز (Python و همهٔ وابستگی‌ها همراه آن است) در پوشهٔ `releases/windows/` قرار دارد.
+
+### نصب
+
+1. فایل `NeganTransfer_Setup.exe` را از پوشهٔ `releases/windows/` دانلود کنید.
+2. روی آن دوبار کلیک کنید و نصب را کامل کنید؛ نصب‌کننده به‌صورت خودکار قانون فایروال (پورت ۸۰۰۰، شبکهٔ خصوصی) را اضافه می‌کند.
+3. برنامه را از منوی استارت (Negan Transfer) اجرا کنید و آدرس نمایش‌داده‌شده را روی گوشی/لپ‌تاپ داخل همان شبکه باز کنید.
+
+### اگر نصب/اجرا توسط امنیت ویندوز بلاک شد
+
+ویندوز ۱۱ از نسخه‌های ۲۴H2 به بعد ممکن است برنامه‌های بدون امضای دیجیتال را مسدود کند و پیام‌هایی مثل
+`blocked by your organization's Device Guard policy` یا `unable to execute file in the temporary directory. Setup aborted` نشان دهد.
+
+این اتفاق به این دلیل است که سیاست احتمالی «Verified/Reputable Apps» (App control) در ویندوز رای تنها فایل‌های امضاشده با اعتبار اجرا می‌کند و خروجی فعلی هنوز امضا ندارد. راه‌حل‌ها (به ترتیب):
+
+1. **اجازهٔ دستی:** در `Windows Security` → **Protection history** (تاریخچهٔ محافظت) یا صفحهٔ **App control**، بلاک مربوط به `run.exe` را پیدا کنید و دکمهٔ **Allow** را بزنید.
+2. **خاموش کردن App control:** اگر صفحهٔ App control در Windows Security اجازه می‌دهد، آن را خاموش کنید (این گزینه فقط در حالت‌های Evaluation/Evaluate معمول است؛ در حالت Enforce اجازهٔ خاموش شدن نیست).
+3. **مسیر سازمانی:** اگر این سیاست توسط سازمان (MDM/Intune) یا نرم‌افزار مدیریتی اعمال شده، از پشتیبانی سازمان بخواهید تا برنامهٔ امضاشده یا استثنا (Exclusion) را فعال کند.
+4. **امضای دیجیتال (راه‌حل قطعی):** فایل اجرایی را با گواهی امضای کد معتبر (مثلاً Azure Trusted Signing یا گواهی تجاری OV/EV) امضا کنید تا روی همهٔ سیستم‌ها بدون بلاک اجرا شود:
+
+   ```powershell
+   signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td sha256 /a dist\run\run.exe
+   iscc setup.iss
+   ```
+
+> روی سیستم‌هایی که چنین سیاستی ندارند (اکثر نسخه‌های خانگی با App control خاموش)، فایل بدون هیچ اقدام اضافه‌ای نصب و اجرا می‌شود.
+> برای اجرای سریع روی سیستم توسعه، می‌توانید بدون نصب از `python run.py` استفاده کنید.
+
+### ساخت دوبارهٔ نصب‌کننده (توسعه‌دهندگان)
+
+```powershell
+pip install -r requirements.txt pyinstaller
+pyinstaller --noconfirm run.spec
+iscc setup.iss
+```
+
+خروجی در `Output\NeganTransfer_Setup.exe` ساخته می‌شود؛ کافی است آن را در `releases/windows/` قرار دهید.
 
 ---
 
@@ -335,6 +378,7 @@ Created by **NeganInShell**
   - [Arch Linux / Manjaro](#arch-linux--manjaro-1)
   - [openSUSE](#opensuse-1)
 - [Install on Windows](#install-on-windows)
+- [Prebuilt Windows installer](#prebuilt-windows-installer-no-python-needed)
 - [Running the app](#running-the-app)
 - [Access from phone (page not loading on mobile)](#access-from-phone-page-not-loading-on-mobile)
 - [HTTPS and certificates](#https-and-certificates)
@@ -478,6 +522,49 @@ sudo zypper install -y python3 python3-pip git
 
 > On Windows the LAN address is usually detected correctly. If Windows Defender Firewall blocks it,
 > allow access to port 8000 for the Private network.
+
+---
+
+## Prebuilt Windows installer (no Python needed)
+
+A ready-to-run Windows installer (Python + all dependencies bundled) is available at `releases/windows/NeganTransfer_Setup.exe`.
+
+### Install
+
+1. Download `NeganTransfer_Setup.exe` from `releases/windows/`.
+2. Double-click it and complete the wizard. The installer automatically adds a firewall rule (port 8000, Private profile).
+3. Launch "Negan Transfer" from the Start menu and open the printed LAN address on your phone/laptop on the same network.
+
+### If Windows Security blocks install/run
+
+Windows 11 builds 24H2+ may block unsigned executables with messages like
+`blocked by your organization's Device Guard policy` or
+`unable to execute file in the temporary directory. Setup aborted`.
+
+That happens when an "Verified/Reputable Apps" (App control) policy is active — it only runs signed, reputable executables, and this build is not signed yet. Solutions, in order:
+
+1. **Manual allow:** open `Windows Security` → **Protection history** (or the **App control** page), find the block for `run.exe`, and click **Allow**.
+2. **Disable App control:** if your Windows Security shows an App control page with an on/off switch, turn it off (this is only available in the Evaluation/Evaluate state; the Enforce state cannot be toggled).
+3. **Managed/Enterprise case:** if the policy is deployed by your organization (MDM/Intune) or a management tool, ask your IT to add an exception or a signed build.
+4. **Code signing (definitive fix):** sign the executable with a trusted code-signing certificate (e.g. Azure Trusted Signing or an OV/EV commercial certificate) so it runs everywhere:
+
+   ```powershell
+   signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td sha256 /a dist\run\run.exe
+   iscc setup.iss
+   ```
+
+> On machines without such a policy (most Home editions with App control off) the installer runs without any extra steps.
+> For quick development runs you can skip installation: `python run.py`.
+
+### Rebuilding the installer (developers)
+
+```powershell
+pip install -r requirements.txt pyinstaller
+pyinstaller --noconfirm run.spec
+iscc setup.iss
+```
+
+The output goes to `Output\NeganTransfer_Setup.exe`; place it under `releases/windows/` to publish.
 
 ---
 
