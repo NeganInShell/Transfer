@@ -21,6 +21,7 @@ Created by **NeganInShell**
 - [نصب روی ویندوز](#نصب-روی-ویندوز)
 - [نسخهٔ نصب آمادهٔ ویندوز](#نسخه-نصب-آماده-ویندوز-بدون-نیاز-به-پایتون)
 - [اجرای برنامه](#اجرای-برنامه)
+- [آپلود تکه‌ای با رفع‌شده (Chunked Upload + Resume)](#آپلود-تکه-ای-با-رفع-شده-chunked-upload--resume)
 - [دسترسی از گوشی (مشکل باز نشدن روی موبایل)](#دسترسی-از-گوشی-مشکل-باز-نشدن-روی-موبایل)
 - [HTTPS و گواهی‌نامه](#https-و-گواهی‌نامه)
 - [ابزار خط فرمان (CLI)](#ابزار-خط-فرمان-cli)
@@ -33,6 +34,7 @@ Created by **NeganInShell**
 ## ویژگی‌ها
 
 - آپلود/دانلود فایل‌ها و پوشه‌ها
+- آپلود تکه‌ای با رفع‌شده (Chunked upload با Resume) و محدودسازی هم‌زمانی
 - پشتیبانی از کشیدن و رها کردن (Drag & Drop)
 - دانلود چندفایله به صورت ZIP
 - به‌روزرسانی لحظه‌ای با WebSocket
@@ -241,6 +243,17 @@ python run.py
 
 ---
 
+## آپلود تکه‌ای با رفع‌شده (Chunked Upload + Resume)
+
+آپلود فایل‌ها به‌جای یک درخواست multipart، به تکه‌های ۸MB تقسیم و به‌تدریج ارسال می‌شود. این روش:
+
+- **پیشرفت دقیق:** درصد پیشرفت هر تکه و کل آپلود در زمان واقعی نمایش می‌شود.
+- **رفع‌شده (Resume):** اگر اتصال قطع شود یا مرورگر ببندید، آپلود از تکهٔ آخرین ارسال‌شده ادامه می‌شود و از صفر شروع نمی‌شود.
+- **لغو شدن:** می‌توانید هر آپلود را در حال اجرا لغو کنید.
+- **محدودسازی هم‌زمانی:** حداکثر ۳ آپلود هم‌زمان انجام می‌شود تا بار شبکه پاشد.
+
+---
+
 ## دسترسی از گوشی (مشکل باز نشدن روی موبایل)
 
 اگر صفحه روی گوشی باز نمی‌شود یا سیاه نمایش داده می‌شود، موارد زیر را بررسی کنید:
@@ -380,6 +393,7 @@ Created by **NeganInShell**
 - [Install on Windows](#install-on-windows)
 - [Prebuilt Windows installer](#prebuilt-windows-installer-no-python-needed)
 - [Running the app](#running-the-app)
+- [Chunked upload with resume](#chunked-upload-with-resume)
 - [Access from phone (page not loading on mobile)](#access-from-phone-page-not-loading-on-mobile)
 - [HTTPS and certificates](#https-and-certificates)
 - [CLI usage](#cli-usage)
@@ -392,6 +406,7 @@ Created by **NeganInShell**
 ## Features
 
 - Upload/download files and folders
+- Chunked upload with resume and concurrency limits
 - Drag & drop support
 - Multi-file ZIP download
 - WebSocket real-time updates
@@ -590,6 +605,17 @@ Open the LAN URL printed in the terminal on any device on the same network.
 > **Note:** on startup the server checks that ports 8000 (and 8443) are free; if a previous
 > instance is still running it is killed automatically (no `address already in use` error).
 > To stop, just press `Ctrl+C` — the server shuts down cleanly with a `Goodbye` message.
+
+---
+
+## Chunked upload with resume
+
+Files are uploaded in 8MB chunks instead of a single multipart request. This gives you:
+
+- **Precise progress:** per-chunk and total upload progress are shown in real time.
+- **Resume:** if the connection drops or the browser closes, the upload continues from the last uploaded chunk instead of starting over from zero.
+- **Cancel:** you can cancel any in-flight upload at any time.
+- **Concurrency limit:** at most 3 uploads run at the same time to keep the connection stable.
 
 ---
 
