@@ -13,13 +13,17 @@ from aiohttp import web
 
 from .auth import get_session_device_folder, is_authorized
 from .config import (
+    CHUNK_TIMEOUT,
     MAX_SHARE_LINKS,
     SHARED_DIR,
     STREAM_CHUNK_SIZE,
+    UPLOAD_CHUNK_SIZE,
     ZIP_DIR,
     ZIP_RETENTION_SECONDS,
 )
 from .websocket import ws_manager
+
+upload_sessions = {}
 
 FILES_DIR = SHARED_DIR
 
@@ -200,6 +204,209 @@ async def upload(request: web.Request):
         return web.Response(status=500, text='Error saving file')
 
     return web.json_response({'status': 'ok', 'file': build_file_entry(save_path, device_dir), 'size': bytes_written})
+
+
+def _cleanup_expired_upload_sessions():
+    now = time.time()
+    expired = [sid for sid, info in upload_sessions.items() if now - info['created'] > CHUNK_TIMEOUT]
+    for sid in expired:
+        info = upload_sessions.pop(sid, None)
+        if info is None:
+            continue
+        temp_path = info.get('temp_path')
+        if temp_path:
+            try:
+                pathlib.Path(temp_path).unlink(missing_ok=True)
+            except Exception:
+                pass
+
+
+async def upload_init(request: web.Request):
+    if not ensure_authorized(request):
+        return web.Response(status=403, text='Unauthorized')
+
+    token = get_session_cookie(request)
+    device_folder = get_session_device_folder(token)
+    device_dir = FILES_DIR / device_folder
+
+    payload = await request.json()
+    relative_path = payload.get('relativePath') or payload.get('path')
+    if not relative_path:
+        return web.Response(status=400, text='Missing relativePath')
+    filename = payload.get('name') or ''
+    size = payload.get('size')
+
+    try:
+        rel = sanitize_relative_path(relative_path)
+    except web.HTTPBadRequest:
+        raise
+
+    save_path = resolve_shared_path(rel, device_dir)
+    save_path.parent.mkdir(parents=True, exist_ok=True)
+    save_path = ensure_unique_path(save_path)
+
+    session_id = secrets.token_urlsafe(16)
+    temp_path = str(save_path.parent / f'.upload-{session_id}.part')
+
+    upload_sessions[session_id] = {
+        'device_folder': device_folder,
+        'save_path': save_path,
+        'temp_path': temp_path,
+        'size': int(size or 0),
+        'received': 0,
+        'created': time.time(),
+    }
+
+    return web.json_response({
+        'status': 'ok',
+        'sessionId': session_id,
+        'chunkSize': UPLOAD_CHUNK_SIZE,
+        'totalSize': int(size or 0),
+        'path': rel.as_posix(),
+    })
+
+
+async def upload_chunk(request: web.Request):
+    if not ensure_authorized(request):
+        return web.Response(status=403, text='Unauthorized')
+
+    token = get_session_cookie(request)
+    device_folder = get_session_device_folder(token)
+
+    session_id = request.query.get('sessionId')
+    chunk_index = request.query.get('chunkIndex')
+    chunk_size = request.query.get('chunkSize')
+
+    if not session_id or session_id not in upload_sessions:
+        return web.Response(status=404, text='Session not found')
+    try:
+        chunk_index = int(chunk_index)
+    except (TypeError, ValueError):
+        return web.Response(status=400, text='Missing chunkIndex')
+    if chunk_index < 0:
+        return web.Response(status=400, text='Invalid chunkIndex')
+    chunk_size = None
+    if chunk_size := request.query.get('chunkSize'):
+        try:
+            chunk_size = int(chunk_size)
+        except ValueError:
+            return web.Response(status=400, text='Invalid chunkSize')
+
+    session = upload_sessions[session_id]
+    if session['device_folder'] != device_folder:
+        return web.Response(status=403, text='Forbidden')
+
+    # Chunk size must be small enough to be written safely; cap at a large
+    # multiple of the streaming buffer to avoid huge memory allocations.
+    max_chunk = UPLOAD_CHUNK_SIZE * 4
+    if chunk_size and chunk_size > max_chunk:
+        return web.Response(status=400, text='Chunk size too large')
+
+    # Append the raw body to the temp file in fixed-size pieces so a large
+    # chunk never has to be held fully in memory.
+    received = 0
+    with open(session['temp_path'], 'ab') as temp_file:
+        while True:
+            data = await request.content.read(STREAM_CHUNK_SIZE)
+            if not data:
+                break
+            temp_file.write(data)
+            received += len(data)
+
+    session['received'] += received
+
+    _cleanup_expired_upload_sessions()
+
+    return web.json_response({'status': 'ok', 'received': session['received'], 'totalSize': session['size']})
+
+
+async def upload_complete(request: web.Request):
+    if not ensure_authorized(request):
+        return web.Response(status=403, text='Unauthorized')
+
+    token = get_session_cookie(request)
+    device_folder = get_session_device_folder(token)
+    device_dir = FILES_DIR / device_folder
+
+    payload = await request.json()
+    session_id = payload.get('sessionId')
+    if not session_id or session_id not in upload_sessions:
+        return web.Response(status=404, text='Session not found')
+
+    session = upload_sessions[session_id]
+    if session['device_folder'] != device_folder:
+        return web.Response(status=403, text='Forbidden')
+
+    save_path = session['save_path']
+    temp_path = session['temp_path']
+
+    if not pathlib.Path(temp_path).exists():
+        upload_sessions.pop(session_id, None)
+        return web.Response(status=400, text='Temp file missing')
+
+    try:
+        pathlib.Path(temp_path).replace(save_path)
+    except Exception:
+        upload_sessions.pop(session_id, None)
+        return web.Response(status=500, text='Error saving file')
+
+    upload_sessions.pop(session_id, None)
+
+    entry = build_file_entry(save_path, device_dir)
+    await ws_manager.notify_file_uploaded(entry, token)
+
+    return web.json_response({'status': 'ok', 'file': entry, 'size': session['size']})
+
+
+async def upload_cancel(request: web.Request):
+    if not ensure_authorized(request):
+        return web.Response(status=403, text='Unauthorized')
+
+    token = get_session_cookie(request)
+    device_folder = get_session_device_folder(token)
+
+    payload = await request.json()
+    session_id = payload.get('sessionId')
+    if not session_id or session_id not in upload_sessions:
+        return web.Response(status=404, text='Session not found')
+
+    session = upload_sessions[session_id]
+    if session['device_folder'] != device_folder:
+        return web.Response(status=403, text='Forbidden')
+
+    temp_path = session['temp_path']
+    upload_sessions.pop(session_id, None)
+    try:
+        pathlib.Path(temp_path).unlink(missing_ok=True)
+    except Exception:
+        pass
+
+    return web.json_response({'status': 'ok', 'message': 'Upload cancelled'})
+
+
+async def upload_status(request: web.Request):
+    if not ensure_authorized(request):
+        return web.Response(status=403, text='Unauthorized')
+
+    token = get_session_cookie(request)
+    device_folder = get_session_device_folder(token)
+
+    payload = await request.json()
+    session_id = payload.get('sessionId')
+    if not session_id or session_id not in upload_sessions:
+        return web.Response(status=404, text='Session not found')
+
+    session = upload_sessions[session_id]
+    if session['device_folder'] != device_folder:
+        return web.Response(status=403, text='Forbidden')
+
+    return web.json_response({
+        'status': 'ok',
+        'sessionId': session_id,
+        'received': session['received'],
+        'totalSize': session['size'],
+        'percent': round(session['received'] / session['size'] * 100, 1) if session['size'] else 0,
+    })
 
 
 async def clear_device_history(request: web.Request):

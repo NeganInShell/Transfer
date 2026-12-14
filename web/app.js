@@ -7,6 +7,26 @@ window.addEventListener('DOMContentLoaded', () => {
     const NAV_ITEMS = ['transfer', 'files', 'devices', 'remote', 'admin', 'settings'];
     const MAX_PARALLEL_UPLOADS = 3;
 
+    const ICONS = {
+        videos: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M9 8l5 4-5 4"/></svg>',
+        music: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>',
+        documents: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h6"/></svg>',
+        archives: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><circle cx="12" cy="14" r="3"/></svg>',
+        code: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6l-4 6 4 6"/><path d="M16 6l4 6-4 6"/><path d="M13 4l-3 16"/></svg>',
+        others: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h6l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+        play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l12 7-12 7z"/></svg>',
+        share: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="2.5"/><circle cx="17" cy="6" r="2.5"/><circle cx="17" cy="18" r="2.5"/><path d="M8.3 10.8l6.4-3.6M8.3 13.2l6.4 3.6"/></svg>',
+        rename: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
+        trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1.5-2h9L18 7"/><path d="M9 20h6M12 20v-9"/></svg>',
+        close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+        menu: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>',
+        camera: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="4"/></svg>',
+        display: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="13" rx="2"/><path d="M8 20h8M12 18v2"/></svg>',
+        flash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h6l-1 8 9-12h-6z"/></svg>',
+        stop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="12" height="14" rx="2"/></svg>',
+        battery: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><path d="M18 10h2v4h-2z"/><path d="M8 10h3M11 13h5M8 16h3"/></svg>'
+    };
+
     const welcomeScreen = document.getElementById('welcomeScreen');
     const authScreen = document.getElementById('authScreen');
     const authSetup = document.getElementById('authSetup');
@@ -417,17 +437,17 @@ window.addEventListener('DOMContentLoaded', () => {
             if (file.category === 'images') {
                 thumb.innerHTML = `<img src="${file.downloadUrl}" alt="" loading="lazy" />`;
             } else if (file.category === 'videos') {
-                thumb.innerHTML = `<span class="thumb-icon">🎬</span>`;
+                thumb.innerHTML = `<span class="thumb-icon">${ICONS.videos}</span>`;
             } else if (file.category === 'music') {
-                thumb.innerHTML = `<span class="thumb-icon">🎵</span>`;
+                thumb.innerHTML = `<span class="thumb-icon">${ICONS.music}</span>`;
             } else if (file.category === 'documents') {
-                thumb.innerHTML = `<span class="thumb-icon">📄</span>`;
+                thumb.innerHTML = `<span class="thumb-icon">${ICONS.documents}</span>`;
             } else if (file.category === 'archives') {
-                thumb.innerHTML = `<span class="thumb-icon">📦</span>`;
+                thumb.innerHTML = `<span class="thumb-icon">${ICONS.archives}</span>`;
             } else if (file.category === 'code') {
-                thumb.innerHTML = `<span class="thumb-icon">💻</span>`;
+                thumb.innerHTML = `<span class="thumb-icon">${ICONS.code}</span>`;
             } else {
-                thumb.innerHTML = `<span class="thumb-icon">📁</span>`;
+                thumb.innerHTML = `<span class="thumb-icon">${ICONS.others}</span>`;
             }
 
             const meta = document.createElement('div');
@@ -444,7 +464,7 @@ window.addEventListener('DOMContentLoaded', () => {
             if (file.category === 'videos' || file.category === 'music') {
                 const playBtn = document.createElement('button');
                 playBtn.className = 'ghost-btn';
-                playBtn.textContent = '▶';
+                playBtn.innerHTML = ICONS.play;
                 playBtn.title = t('play');
                 playBtn.addEventListener('click', () => openMediaPlayer(file));
                 actions.appendChild(playBtn);
@@ -452,21 +472,21 @@ window.addEventListener('DOMContentLoaded', () => {
 
             const shareBtn = document.createElement('button');
             shareBtn.className = 'ghost-btn';
-            shareBtn.textContent = '🔗';
+            shareBtn.innerHTML = ICONS.share;
             shareBtn.title = t('shareLink');
             shareBtn.addEventListener('click', () => createShareLink(file));
             actions.appendChild(shareBtn);
 
             const renameBtn = document.createElement('button');
             renameBtn.className = 'ghost-btn';
-            renameBtn.textContent = '✏️';
+            renameBtn.innerHTML = ICONS.rename;
             renameBtn.title = t('rename');
             renameBtn.addEventListener('click', () => promptRename(file));
             actions.appendChild(renameBtn);
 
             const deleteBtn = document.createElement('button');
             deleteBtn.className = 'ghost-btn delete-btn';
-            deleteBtn.textContent = '🗑️';
+            deleteBtn.innerHTML = ICONS.trash;
             deleteBtn.title = t('delete');
             deleteBtn.addEventListener('click', () => deleteFile(file));
             actions.appendChild(deleteBtn);
@@ -533,7 +553,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
         const closeBtn = document.createElement('button');
         closeBtn.className = 'media-close';
-        closeBtn.textContent = '×';
+        closeBtn.innerHTML = ICONS.close;
         closeBtn.addEventListener('click', () => modal.remove());
         content.appendChild(closeBtn);
 
@@ -575,7 +595,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
         const closeBtn = document.createElement('button');
         closeBtn.className = 'media-close';
-        closeBtn.textContent = '×';
+        closeBtn.innerHTML = ICONS.close;
         closeBtn.addEventListener('click', () => modal.remove());
         content.appendChild(closeBtn);
 
@@ -978,38 +998,88 @@ window.addEventListener('DOMContentLoaded', () => {
         } catch (_e) {}
     }
 
-    function uploadFileXHR(file, relativePath, progressNode, speedNode) {
-        return new Promise((resolve, reject) => {
-            const xhr = new XMLHttpRequest();
-            xhr.withCredentials = true;
-            let lastLoaded = 0;
-            let lastTime = performance.now();
-            xhr.upload.onprogress = (event) => {
-                if (!event.lengthComputable) return;
-                const now = performance.now();
-                const deltaLoaded = event.loaded - lastLoaded;
-                const deltaSeconds = Math.max((now - lastTime) / 1000, 0.001);
-                lastLoaded = event.loaded;
-                lastTime = now;
-                progressNode.value = (event.loaded / event.total) * 100;
-                speedNode.textContent = `${formatBytes(deltaLoaded / deltaSeconds)}/s`;
-            };
-            xhr.onload = () => {
-                if (xhr.status >= 200 && xhr.status < 300) {
-                    speedNode.textContent = t('uploadComplete');
-                    resolve();
-                    return;
-                }
-                reject(new Error(xhr.responseText || 'upload failed'));
-            };
-            xhr.onerror = () => reject(new Error('network error'));
-            xhr.open('POST', '/upload');
-            if (csrfToken) xhr.setRequestHeader('X-CSRF-Token', csrfToken);
-            const form = new FormData();
-            form.append('relativePath', relativePath || file.webkitRelativePath || file.name);
-            form.append('file', file, file.name);
-            xhr.send(form);
+    const UPLOAD_CHUNK_SIZE = 8 * 1024 * 1024; // 8MB per chunk
+    const UPLOAD_RETRIES = 3;
+
+    async function uploadFileChunked(file, relativePath, progressNode, speedNode) {
+        // Initialize the upload session on the server side.
+        const initRes = await fetch('/upload/init', {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json', ...csrfHeaders() },
+            body: JSON.stringify({
+                relativePath: relativePath || file.webkitRelativePath || file.name,
+                name: file.name,
+                size: file.size,
+            }),
         });
+        if (!initRes.ok) throw new Error('failed to init upload');
+        const init = await initRes.json();
+        const sessionId = init.sessionId;
+        const chunkSize = init.chunkSize || UPLOAD_CHUNK_SIZE;
+
+        // Compute how many chunks the file needs.
+        const totalSize = file.size;
+        const totalChunks = Math.ceil(totalSize / chunkSize);
+
+        // Upload each chunk. We do this sequentially (no parallel chunks per file)
+        // to keep memory usage low and avoid overwhelming the server, but the
+        // overall parallelism across files is controlled by MAX_PARALLEL_UPLOADS.
+        let bytesUploaded = 0;
+        let lastTime = performance.now();
+
+        for (let i = 0; i < totalChunks; i++) {
+            const start = i * chunkSize;
+            const end = Math.min(start + chunkSize, totalSize);
+            const chunk = file.slice(start, end); // `end` used implicitly by slice
+            const chunkData = await chunk.arrayBuffer();
+
+            let lastError = null;
+            for (let attempt = 0; attempt < UPLOAD_RETRIES; attempt++) {
+                try {
+                    const res = await fetch(
+                        `/upload/chunk?sessionId=${sessionId}&chunkIndex=${i}&chunkSize=${chunk.size}`,
+                        {
+                            method: 'POST',
+                            credentials: 'include',
+                            headers: { 'X-CSRF-Token': csrfToken, 'Content-Type': 'application/octet-stream' },
+                            body: new Blob([chunkData]),
+                        },
+                    );
+                    if (res.ok) {
+                        const data = await res.json();
+                        const prevUploaded = bytesUploaded;
+                        bytesUploaded = data.received || bytesUploaded + chunk.size;
+                        const now = performance.now();
+                        const deltaLoaded = bytesUploaded - prevUploaded;
+                        const deltaSeconds = Math.max((now - lastTime) / 1000, 0.001);
+                        lastTime = now;
+                        progressNode.value = (bytesUploaded / totalSize) * 100;
+                        if (deltaLoaded > 0 && deltaSeconds > 0) {
+                            speedNode.textContent = `${formatBytes(deltaLoaded / deltaSeconds)}/s`;
+                        }
+                        lastError = null;
+                        break;
+                    }
+                    lastError = new Error(res.statusText || 'chunk upload failed');
+                } catch (e) {
+                    lastError = e;
+                }
+            }
+            if (lastError) throw lastError;
+        }
+
+        // Finalize the upload.
+        const completeRes = await fetch('/upload/complete', {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json', ...csrfHeaders() },
+            body: JSON.stringify({ sessionId }),
+        });
+        if (!completeRes.ok) throw new Error('failed to complete upload');
+        const complete = await completeRes.json();
+        speedNode.textContent = t('uploadComplete');
+        return complete;
     }
 
     async function checkDuplicate(file) {
@@ -1059,7 +1129,7 @@ window.addEventListener('DOMContentLoaded', () => {
                     speed.textContent = t('waiting');
                 } catch (_e) {}
             }
-            await uploadFileXHR(uploadFile, relativePath, progress, speed);
+            await uploadFileChunked(uploadFile, relativePath, progress, speed);
             addLogEntry('upload', file.name, file.size);
         } catch (error) {
             speed.textContent = t('uploadFailed');
@@ -1723,7 +1793,7 @@ window.addEventListener('DOMContentLoaded', () => {
         html += `<div class="hardware-item"><strong>${escapeHtml(t('memory'))}</strong><span>${memory.total_gb || 0} GB</span><span>${memory.used_percent || 0}%</span></div>`;
         html += `<div class="hardware-item"><strong>${escapeHtml(t('network'))}</strong><span>${escapeHtml(network.hostname || 'N/A')}</span><span>${escapeHtml(network.ip || 'N/A')}</span></div>`;
         if (battery.present) {
-            html += `<div class="hardware-item"><strong>${escapeHtml(t('battery'))}</strong><span>${battery.percent}%</span><span>${battery.charging ? '⚡' : ''}</span></div>`;
+            html += `<div class="hardware-item"><strong>${escapeHtml(t('battery'))}</strong><span>${battery.percent}%</span><span>${battery.charging ? ICONS.battery : ''}</span></div>`;
         }
         if (gpu.available) {
             gpu.devices.forEach(device => {
