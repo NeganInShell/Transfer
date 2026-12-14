@@ -563,6 +563,10 @@ body.theme-iran .category-btn.active {
 .hero-panel {
     position: relative;
     overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
     background:
         radial-gradient(500px 260px at 85% -20%, var(--sidebar-glow), transparent 70%),
         var(--panel);
@@ -589,15 +593,15 @@ body.theme-iran .category-btn.active {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 14px;
-    padding: 44px 24px;
+    gap: 12px;
+    padding: 40px 24px;
     border: 2px dashed var(--panel-border);
     border-radius: var(--radius-xl);
     background: var(--card-inner);
     text-align: center;
     transition: border-color 0.25s var(--ease), background 0.25s var(--ease), transform 0.25s var(--ease);
     cursor: pointer;
-    min-height: 240px;
+    min-height: 200px;
 }
 
 .bg-upload-zone:hover,
@@ -612,6 +616,28 @@ body.theme-iran .category-btn.active {
     border-color: var(--accent);
     background: rgba(89, 208, 255, 0.06);
     transform: scale(1.01);
+}
+
+.drop-icon {
+    width: 56px;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 16px;
+    background: rgba(89, 208, 255, 0.08);
+    border: 1px solid rgba(89, 208, 255, 0.18);
+    margin-bottom: 4px;
+}
+
+.drop-icon svg {
+    width: 28px;
+    height: 28px;
+    stroke: var(--accent);
+    stroke-width: var(--icon-stroke);
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
 }
 
 .drop-kicker {
@@ -725,7 +751,11 @@ body.rtl .file-row:hover {
     display: flex;
     align-items: center;
     justify-content: center;
+    gap: 0;
+    padding: 0;
     border-radius: 10px;
+    border: 1px solid var(--row-border);
+    background: var(--card-inner);
     color: var(--muted);
     transition: background 0.18s var(--ease), color 0.18s var(--ease), transform 0.18s var(--ease);
 }
@@ -784,7 +814,7 @@ body.rtl .file-row:hover {
 /* ---------- Storage bar ---------- */
 
 .storage-bar-wrap {
-    margin-top: 10px;
+    margin-top: 14px;
 }
 
 .storage-bar {
@@ -804,12 +834,14 @@ body.rtl .file-row:hover {
 }
 
 .storage-info {
-    margin-top: 8px;
-    font-size: 0.8rem;
+    margin-top: 14px;
+    font-size: 0.85rem;
     color: var(--muted);
     display: flex;
     justify-content: space-between;
     gap: 8px;
+    min-height: 40px;
+    align-items: center;
 }
 
 /* ---------- Logs ---------- */
@@ -990,6 +1022,7 @@ body.rtl .file-row:hover {
     gap: 10px;
     flex-wrap: wrap;
     justify-content: center;
+    margin-top: 18px;
 }
 
 .remote-controls button {
@@ -997,6 +1030,8 @@ body.rtl .file-row:hover {
     align-items: center;
     justify-content: center;
     gap: 8px;
+    padding: 10px 18px;
+    border-radius: var(--radius-md);
 }
 
 .remote-controls button svg {
@@ -1005,6 +1040,8 @@ body.rtl .file-row:hover {
     stroke: currentColor;
     stroke-width: var(--icon-stroke);
     fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
 }
 
 .remote-info {
@@ -1092,7 +1129,27 @@ body.rtl .file-row:hover {
 .device-card {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 6px;
+    padding: 12px 14px;
+    border-radius: var(--radius-md);
+    background: var(--card-inner);
+    border: 1px solid var(--row-border);
+    transition: background 0.18s var(--ease), border-color 0.18s var(--ease);
+}
+
+.device-card:hover {
+    background: var(--row-hover);
+    border-color: var(--row-border-hover);
+}
+
+.device-card strong {
+    font-size: 0.95rem;
+    color: var(--text);
+}
+
+.device-card span {
+    font-size: 0.8rem;
+    color: var(--muted);
 }
 
 .device-form {
@@ -1382,8 +1439,22 @@ body.rtl .file-row:hover {
     width: auto;
     padding: 8px 16px;
     font-size: 0.85rem;
-    background: var(--card-inner);
-    border: 1px solid var(--row-border);
+    font-weight: 600;
+    color: var(--text);
+    background: var(--panel-solid);
+    border: 1px solid var(--panel-border);
+    transition: border-color 0.18s var(--ease), background 0.18s var(--ease), color 0.18s var(--ease);
+}
+
+.category-nav .category-btn:hover {
+    border-color: var(--accent);
+}
+
+.category-nav .category-btn.active {
+    background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+    border-color: transparent;
+    color: #fff;
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
 /* ---------- Responsive ---------- */
@@ -1434,9 +1505,13 @@ body.rtl .file-row:hover {
         width: 44px;
         height: 44px;
     }
+    .remote-controls {
+        justify-content: flex-start;
+    }
     .remote-controls button {
-        width: 50px;
-        height: 50px;
+        width: auto;
+        min-width: 110px;
+        padding: 10px 14px;
     }
     .welcome-card {
         padding: 24px 20px;

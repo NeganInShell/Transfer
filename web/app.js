@@ -793,7 +793,7 @@ window.addEventListener('DOMContentLoaded', () => {
         const totalGB = (info.diskTotal / (1024 ** 3)).toFixed(2);
         const usedPercent = info.diskTotal > 0 ? Math.round((info.totalSize / info.diskTotal) * 100) : 0;
         bar.style.width = `${Math.min(usedPercent, 100)}%`;
-        text.textContent = `${info.fileCount} files - ${usedGB} GB used / ${freeGB} GB free`;
+        text.textContent = t('storageInfo', { files: info.fileCount, used: usedGB, free: freeGB });
         if (usedPercent > 90) {
             bar.style.background = 'linear-gradient(90deg, #f87171, #ef4444)';
         }
