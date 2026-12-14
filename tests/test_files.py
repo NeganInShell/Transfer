@@ -21,6 +21,84 @@ async def test_upload_file(aiohttp_client, auth_cookie, csrf_token):
 
 
 @pytest.mark.asyncio
+async def test_chunked_upload(aiohttp_client, auth_cookie, csrf_token):
+    aiohttp_client.session.cookie_jar.update_cookies({'session': auth_cookie})
+    content = b'A' * 100000  # ~100KB, split into chunks
+    chunk_size = 30000
+    total = len(content)
+
+    resp = await aiohttp_client.post('/upload/init', json={
+        'relativePath': 'chunked.txt',
+        'name': 'chunked.txt',
+        'size': total,
+    }, headers={'X-CSRF-Token': csrf_token})
+    assert resp.status == 200
+    init = await resp.json()
+    assert init['status'] == 'ok'
+    session_id = init['sessionId']
+
+    for index in range(0, total, chunk_size):
+        chunk = content[index:index + chunk_size]
+        resp = await aiohttp_client.post(
+            f'/upload/chunk?sessionId={session_id}&chunkIndex={index // chunk_size}&chunkSize={len(chunk)}',
+            data=chunk,
+            headers={'X-CSRF-Token': csrf_token, 'Content-Type': 'application/octet-stream'},
+        )
+        assert resp.status == 200, resp.text
+        data = await resp.json()
+        assert data['status'] == 'ok'
+        assert data['received'] == index + len(chunk)
+
+    resp = await aiohttp_client.post('/upload/status', json={
+        'sessionId': session_id,
+    }, headers={'X-CSRF-Token': csrf_token})
+    assert resp.status == 200
+    status = await resp.json()
+    assert status['received'] == total
+    assert status['percent'] == 100
+
+    resp = await aiohttp_client.post('/upload/complete', json={
+        'sessionId': session_id,
+    }, headers={'X-CSRF-Token': csrf_token})
+    assert resp.status == 200
+    result = await resp.json()
+    assert result['status'] == 'ok'
+    assert result['file']['name'] == 'chunked.txt'
+    assert result['size'] == total
+
+
+@pytest.mark.asyncio
+async def test_chunked_upload_cancel(aiohttp_client, auth_cookie, csrf_token):
+    aiohttp_client.session.cookie_jar.update_cookies({'session': auth_cookie})
+    resp = await aiohttp_client.post('/upload/init', json={
+        'relativePath': 'cancel.txt',
+        'name': 'cancel.txt',
+        'size': 1000,
+    }, headers={'X-CSRF-Token': csrf_token})
+    assert resp.status == 200
+    init = await resp.json()
+    session_id = init['sessionId']
+
+    resp = await aiohttp_client.post(
+        f'/upload/chunk?sessionId={session_id}&chunkIndex=0&chunkSize=500',
+        data=b'B' * 500,
+        headers={'X-CSRF-Token': csrf_token, 'Content-Type': 'application/octet-stream'},
+    )
+    assert resp.status == 200
+
+    resp = await aiohttp_client.post('/upload/cancel', json={
+        'sessionId': session_id,
+    }, headers={'X-CSRF-Token': csrf_token})
+    assert resp.status == 200
+
+    # Completing a cancelled session should fail (session gone).
+    resp = await aiohttp_client.post('/upload/complete', json={
+        'sessionId': session_id,
+    }, headers={'X-CSRF-Token': csrf_token})
+    assert resp.status == 404
+
+
+@pytest.mark.asyncio
 async def test_list_files(aiohttp_client, auth_cookie):
     aiohttp_client.session.cookie_jar.update_cookies({'session': auth_cookie})
     resp = await aiohttp_client.get('/files')

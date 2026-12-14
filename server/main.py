@@ -47,6 +47,11 @@ from .handler import (
     shared_download,
     storage_info,
     upload,
+    upload_cancel,
+    upload_chunk,
+    upload_complete,
+    upload_init,
+    upload_status,
 )
 from .hardware import get_full_hardware_info
 from .network import get_local_ip
@@ -526,6 +531,11 @@ async def start_server():
     app.router.add_get('/ws', websocket_handler)
     app.router.add_get('/files', protect(list_files))
     app.router.add_post('/upload', protect(upload))
+    app.router.add_post('/upload/init', protect(upload_init))
+    app.router.add_post('/upload/chunk', protect(upload_chunk))
+    app.router.add_post('/upload/complete', protect(upload_complete))
+    app.router.add_post('/upload/cancel', protect(upload_cancel))
+    app.router.add_post('/upload/status', protect(upload_status))
     app.router.add_post('/clear-history', protect(clear_device_history))
     app.router.add_post('/delete-file', protect(delete_file))
     app.router.add_post('/rename-file', protect(rename_file))
