@@ -28,6 +28,7 @@ from .config import (
     CERT_DIR,
     HOST,
     HTTPS_PORT,
+    MAX_UPLOAD_SIZE,
     PORT,
     SSL_CERT_FILE,
     SSL_KEY_FILE,
@@ -512,7 +513,7 @@ def _free_port(port: int) -> None:
 
 async def start_server():
     DISCOVERY.start()
-    app = web.Application(middlewares=[create_rate_limit_middleware(), create_csrf_middleware(), create_cache_control_middleware(), create_request_log_middleware()], client_max_size=10 * 1024 * 1024 * 1024)
+    app = web.Application(middlewares=[create_rate_limit_middleware(), create_csrf_middleware(), create_cache_control_middleware(), create_request_log_middleware()], client_max_size=MAX_UPLOAD_SIZE)
     app.router.add_get('/', root_handler)
     app.router.add_get('/health', health_handler)
     app.router.add_get('/api/auth/status', auth_status_handler)
