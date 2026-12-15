@@ -19,6 +19,9 @@ env/
 *~
 .DS_Store
 
+# OpenCode local notes (never commit)
+.opencode/
+
 # Logs and databases
 *.log
 *.db

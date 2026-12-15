@@ -12,6 +12,15 @@ RATE_LIMIT_WINDOW = 60
 RATE_LIMIT_MAX = 100
 rate_limit_store: dict[str, list] = defaultdict(list)
 
+# The chunked upload endpoints stream large files as many small chunk
+# requests (one per 8MB). Counting those toward the per-IP request budget
+# makes heavy transfers impossible: a ~1 GB file needs 128+ chunk requests
+# in a single minute, so the limiter returns 429 partway through the upload.
+# These endpoints are already protected by session auth, CSRF tokens, a chunk
+# size cap (see handler.py) and the per-request body size limit, so they are
+# exempt from the request-count limiter.
+RATE_LIMIT_EXEMPT_PREFIXES = ('/upload',)
+
 
 
 def generate_csrf_token(session_token: str) -> str:
@@ -65,7 +74,7 @@ def create_rate_limit_middleware():
     @web.middleware
     async def middleware(request: web.Request, handler):
         client_ip = request.remote or 'unknown'
-        if not check_rate_limit(client_ip):
+        if not request.path.startswith(RATE_LIMIT_EXEMPT_PREFIXES) and not check_rate_limit(client_ip):
             return web.Response(status=429, text='Too many requests')
         return await handler(request)
     return middleware
