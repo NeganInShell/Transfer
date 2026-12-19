@@ -72,10 +72,8 @@ _settings_cache = {'serverName': APP_NAME, 'preferredPort': PORT}
 
 
 def _safe_print(*args, **kwargs):
-    try:
+    with suppress(Exception):
         print(*args, **kwargs)
-    except Exception:
-        pass
 
 
 def _sync_name_provider():
@@ -100,10 +98,14 @@ def protect(fn):
 
 
 def attach_session_cookie(response: web.StreamResponse, token: str, max_age: int | None = None):
-    kwargs = dict(httponly=True, samesite='Lax', path='/')
-    if max_age is not None:
-        kwargs['max_age'] = max_age
-    response.set_cookie('session', token, **kwargs)
+    response.set_cookie(
+        'session',
+        token,
+        max_age=max_age,
+        httponly=True,
+        samesite='Lax',
+        path='/',
+    )
 
 
 async def _current_port():
@@ -186,6 +188,8 @@ async def clients_handler(request: web.Request):
 async def register_client_handler(request: web.Request):
     payload = await request.json()
     session_token = request.cookies.get('session')
+    if session_token is None:
+        return web.Response(status=403, text='Unauthorized')
     client = await CLIENTS.register(session_token, payload, request.headers.get('User-Agent', ''))
     return web.json_response({'client': client})
 

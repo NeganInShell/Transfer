@@ -16,9 +16,7 @@ def _is_private_lan(ip: str) -> bool:
         return True
     if a == 172 and 16 <= b <= 31:
         return True
-    if a == 192 and b == 168:
-        return True
-    return False
+    return a == 192 and b == 168
 
 
 def _enumerate_ipv4() -> list[str]:
@@ -26,8 +24,8 @@ def _enumerate_ipv4() -> list[str]:
     addrs: list[str] = []
     # Linux / macOS: SIOCGIFCONF via ioctl (no extra dependency)
     try:
-        import fcntl
         import array
+        import fcntl
 
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         max_possible = 128
@@ -37,7 +35,7 @@ def _enumerate_ipv4() -> list[str]:
             fcntl.ioctl(
                 s.fileno(),
                 0x8912,  # SIOCGIFCONF
-                struct.pack("iL", max_possible * 32, raw.bufferinfo()[1]),
+                struct.pack("iL", max_possible * 32, len(raw)),
             ),
         )[0]
         namestr = raw.tobytes()

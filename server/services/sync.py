@@ -5,6 +5,7 @@ actually upload files to the remote server. It is included as a placeholder
 for future implementation. Do not rely on it for data synchronization.
 """
 import asyncio
+import contextlib
 import hashlib
 import time
 from pathlib import Path
@@ -60,10 +61,8 @@ async def start_sync(sync_id: str, local_path: str, remote_url: str, interval: i
     if not local.exists():
         return {'status': 'error', 'message': f'Path not found: {local_path}'}
 
-    try:
+    with contextlib.suppress(ValueError):
         local.relative_to(Path.cwd().resolve())
-    except ValueError:
-        pass
 
     sync_configs[sync_id] = {
         'local_path': str(local),

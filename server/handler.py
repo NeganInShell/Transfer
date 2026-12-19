@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import hashlib
 import pathlib
 import secrets
@@ -10,6 +11,7 @@ from datetime import datetime
 from urllib.parse import quote
 
 from aiohttp import web
+from aiohttp.multipart import BodyPartReader
 
 from .auth import get_session_device_folder, is_authorized
 from .config import (
@@ -25,6 +27,10 @@ from .websocket import ws_manager
 
 upload_sessions = {}
 
+# Keep references to background tasks so the event loop does not garbage
+# collect them before they run to completion.
+_background_tasks: set[asyncio.Task] = set()
+
 FILES_DIR = SHARED_DIR
 
 IMAGE_EXT = {'.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.tiff', '.svg', '.heic'}
@@ -37,6 +43,19 @@ CODE_EXT = {'.py', '.js', '.ts', '.html', '.css', '.json', '.c', '.cpp', '.go', 
 
 def get_session_cookie(request: web.Request):
     return request.cookies.get('session')
+
+
+def get_session_token(request: web.Request) -> str:
+    """Return the session cookie as a non-None string for authorized requests.
+
+    Only call after ``ensure_authorized(request)`` has passed; that guard
+    guarantees the session cookie exists and is valid, so it can be returned as
+    a ``str`` and passed to helpers that expect a non-optional token.
+    """
+    token = get_session_cookie(request)
+    if token is None:
+        raise web.HTTPForbidden(text='Unauthorized')
+    return token
 
 
 def ensure_authorized(request: web.Request):
@@ -114,7 +133,7 @@ async def list_files(request: web.Request):
     if not ensure_authorized(request):
         return web.Response(status=403, text='Unauthorized')
 
-    token = get_session_cookie(request)
+    token = get_session_token(request)
     device_folder = get_session_device_folder(token)
     device_dir = FILES_DIR / device_folder
 
@@ -134,7 +153,7 @@ async def download(request: web.Request):
     if not ensure_authorized(request):
         return web.Response(status=403, text='Unauthorized')
 
-    token = get_session_cookie(request)
+    token = get_session_token(request)
     device_folder = get_session_device_folder(token)
     device_dir = FILES_DIR / device_folder
 
@@ -151,17 +170,19 @@ async def upload(request: web.Request):
     if not ensure_authorized(request):
         return web.Response(status=403, text='Unauthorized')
 
-    token = get_session_cookie(request)
+    token = get_session_token(request)
     device_folder = get_session_device_folder(token)
     device_dir = FILES_DIR / device_folder
 
     reader = await request.multipart()
     relative_path = None
-    file_field = None
+    file_field: BodyPartReader | None = None
 
     while True:
         part = await reader.next()
-        if part is None:
+        # Form-data fields are ``BodyPartReader`` parts; nested multipart parts
+        # are not expected in this handler and would not carry a field name.
+        if part is None or not isinstance(part, BodyPartReader):
             break
         if part.name == 'relativePath':
             relative_path = sanitize_relative_path(await part.text())
@@ -181,29 +202,45 @@ async def upload(request: web.Request):
     save_path = ensure_unique_path(save_path)
 
     bytes_written = 0
-    temp_file = None
     temp_path = None
     try:
-        temp_file = tempfile.NamedTemporaryFile(delete=False, dir=save_path.parent, prefix='.upload-', suffix='.part')
-        temp_path = pathlib.Path(temp_file.name)
-        while True:
-            chunk = await file_field.read_chunk(size=STREAM_CHUNK_SIZE)
-            if not chunk:
-                break
-            temp_file.write(chunk)
-            bytes_written += len(chunk)
-        temp_file.flush()
-        temp_file.close()
-        temp_file = None
-        temp_path.replace(save_path)
-    except Exception:
-        if temp_file is not None:
+        with tempfile.NamedTemporaryFile(delete=False, dir=save_path.parent, prefix='.upload-', suffix='.part') as temp_file:
+            temp_path = pathlib.Path(temp_file.name)
+            while True:
+                chunk = await file_field.read_chunk(size=STREAM_CHUNK_SIZE)
+                if not chunk:
+                    break
+                temp_file.write(chunk)
+                bytes_written += len(chunk)
+            temp_file.flush()
+            # Close before renaming so the file can be replaced on all platforms.
             temp_file.close()
+            temp_path.replace(save_path)
+    except Exception:
         if temp_path and temp_path.exists():
             temp_path.unlink(missing_ok=True)
         return web.Response(status=500, text='Error saving file')
 
     return web.json_response({'status': 'ok', 'file': build_file_entry(save_path, device_dir), 'size': bytes_written})
+
+
+def _received_bytes(session):
+    """Total bytes received, computed from the completed chunks.
+
+    `received_chunks` maps chunk index -> actual byte length of that chunk. This
+    is accurate even when chunks arrive out of order or are retried, since each
+    chunk index is counted exactly once regardless of arrival order, and the
+    final (shorter) chunk is accounted for with its real size.
+    """
+    total = session['size']
+    chunk_size = session['chunk_size']
+    received = 0
+    for index, chunk_len in session['received_chunks'].items():
+        start = index * chunk_size
+        end = min(start + chunk_len, total)
+        if end > start:
+            received += end - start
+    return received
 
 
 def _cleanup_expired_upload_sessions():
@@ -215,17 +252,15 @@ def _cleanup_expired_upload_sessions():
             continue
         temp_path = info.get('temp_path')
         if temp_path:
-            try:
+            with contextlib.suppress(Exception):
                 pathlib.Path(temp_path).unlink(missing_ok=True)
-            except Exception:
-                pass
 
 
 async def upload_init(request: web.Request):
     if not ensure_authorized(request):
         return web.Response(status=403, text='Unauthorized')
 
-    token = get_session_cookie(request)
+    token = get_session_token(request)
     device_folder = get_session_device_folder(token)
     device_dir = FILES_DIR / device_folder
 
@@ -233,8 +268,18 @@ async def upload_init(request: web.Request):
     relative_path = payload.get('relativePath') or payload.get('path')
     if not relative_path:
         return web.Response(status=400, text='Missing relativePath')
-    filename = payload.get('name') or ''
     size = payload.get('size')
+
+    # The client may propose a chunk size for this upload (used to place chunks
+    # at fixed byte offsets on the server). Default to the standard size.
+    chunk_size = UPLOAD_CHUNK_SIZE
+    if payload.get('chunkSize'):
+        try:
+            chunk_size = int(payload['chunkSize'])
+        except (TypeError, ValueError):
+            return web.Response(status=400, text='Invalid chunkSize')
+        if chunk_size <= 0 or chunk_size > UPLOAD_CHUNK_SIZE * 4:
+            return web.Response(status=400, text='Invalid chunkSize')
 
     try:
         rel = sanitize_relative_path(relative_path)
@@ -247,20 +292,24 @@ async def upload_init(request: web.Request):
 
     session_id = secrets.token_urlsafe(16)
     temp_path = str(save_path.parent / f'.upload-{session_id}.part')
+    # Create the temp file up front so chunks can be written at any offset
+    # (seek-based, order-independent) rather than appended on first use.
+    pathlib.Path(temp_path).touch()
 
     upload_sessions[session_id] = {
         'device_folder': device_folder,
         'save_path': save_path,
         'temp_path': temp_path,
         'size': int(size or 0),
-        'received': 0,
+        'chunk_size': chunk_size,
+        'received_chunks': {},
         'created': time.time(),
     }
 
     return web.json_response({
         'status': 'ok',
         'sessionId': session_id,
-        'chunkSize': UPLOAD_CHUNK_SIZE,
+        'chunkSize': chunk_size,
         'totalSize': int(size or 0),
         'path': rel.as_posix(),
     })
@@ -270,7 +319,7 @@ async def upload_chunk(request: web.Request):
     if not ensure_authorized(request):
         return web.Response(status=403, text='Unauthorized')
 
-    token = get_session_cookie(request)
+    token = get_session_token(request)
     device_folder = get_session_device_folder(token)
 
     session_id = request.query.get('sessionId')
@@ -279,9 +328,11 @@ async def upload_chunk(request: web.Request):
 
     if not session_id or session_id not in upload_sessions:
         return web.Response(status=404, text='Session not found')
+    if not chunk_index:
+        return web.Response(status=400, text='Missing chunkIndex')
     try:
         chunk_index = int(chunk_index)
-    except (TypeError, ValueError):
+    except ValueError:
         return web.Response(status=400, text='Missing chunkIndex')
     if chunk_index < 0:
         return web.Response(status=400, text='Invalid chunkIndex')
@@ -302,10 +353,13 @@ async def upload_chunk(request: web.Request):
     if chunk_size and chunk_size > max_chunk:
         return web.Response(status=400, text='Chunk size too large')
 
-    # Append the raw body to the temp file in fixed-size pieces so a large
-    # chunk never has to be held fully in memory.
+    # Write the chunk at its fixed byte offset so chunks are order-independent.
+    # This allows the client to upload chunks in parallel and to resume a failed
+    # upload from the last successful chunk (already-received bytes are kept).
+    offset = chunk_index * session['chunk_size']
     received = 0
-    with open(session['temp_path'], 'ab') as temp_file:
+    with open(session['temp_path'], 'r+b') as temp_file:
+        temp_file.seek(offset)
         while True:
             data = await request.content.read(STREAM_CHUNK_SIZE)
             if not data:
@@ -313,7 +367,10 @@ async def upload_chunk(request: web.Request):
             temp_file.write(data)
             received += len(data)
 
-    session['received'] += received
+    # Record the actual number of bytes written for this chunk (the last chunk
+    # of a file is shorter than chunk_size).
+    session['received_chunks'][chunk_index] = received
+    session['received'] = _received_bytes(session)
 
     _cleanup_expired_upload_sessions()
 
@@ -324,7 +381,7 @@ async def upload_complete(request: web.Request):
     if not ensure_authorized(request):
         return web.Response(status=403, text='Unauthorized')
 
-    token = get_session_cookie(request)
+    token = get_session_token(request)
     device_folder = get_session_device_folder(token)
     device_dir = FILES_DIR / device_folder
 
@@ -362,7 +419,7 @@ async def upload_cancel(request: web.Request):
     if not ensure_authorized(request):
         return web.Response(status=403, text='Unauthorized')
 
-    token = get_session_cookie(request)
+    token = get_session_token(request)
     device_folder = get_session_device_folder(token)
 
     payload = await request.json()
@@ -376,10 +433,8 @@ async def upload_cancel(request: web.Request):
 
     temp_path = session['temp_path']
     upload_sessions.pop(session_id, None)
-    try:
+    with contextlib.suppress(Exception):
         pathlib.Path(temp_path).unlink(missing_ok=True)
-    except Exception:
-        pass
 
     return web.json_response({'status': 'ok', 'message': 'Upload cancelled'})
 
@@ -388,7 +443,7 @@ async def upload_status(request: web.Request):
     if not ensure_authorized(request):
         return web.Response(status=403, text='Unauthorized')
 
-    token = get_session_cookie(request)
+    token = get_session_token(request)
     device_folder = get_session_device_folder(token)
 
     payload = await request.json()
@@ -400,12 +455,13 @@ async def upload_status(request: web.Request):
     if session['device_folder'] != device_folder:
         return web.Response(status=403, text='Forbidden')
 
+    received = _received_bytes(session)
     return web.json_response({
         'status': 'ok',
         'sessionId': session_id,
-        'received': session['received'],
+        'received': received,
         'totalSize': session['size'],
-        'percent': round(session['received'] / session['size'] * 100, 1) if session['size'] else 0,
+        'percent': round(received / session['size'] * 100, 1) if session['size'] else 0,
     })
 
 
@@ -413,7 +469,7 @@ async def clear_device_history(request: web.Request):
     if not ensure_authorized(request):
         return web.Response(status=403, text='Unauthorized')
 
-    token = get_session_cookie(request)
+    token = get_session_token(request)
     device_folder = get_session_device_folder(token)
     device_dir = FILES_DIR / device_folder
 
@@ -430,7 +486,7 @@ async def delete_file(request: web.Request):
     if not ensure_authorized(request):
         return web.Response(status=403, text='Unauthorized')
 
-    token = get_session_cookie(request)
+    token = get_session_token(request)
     device_folder = get_session_device_folder(token)
     device_dir = FILES_DIR / device_folder
 
@@ -455,7 +511,7 @@ async def rename_file(request: web.Request):
     if not ensure_authorized(request):
         return web.Response(status=403, text='Unauthorized')
 
-    token = get_session_cookie(request)
+    token = get_session_token(request)
     device_folder = get_session_device_folder(token)
     device_dir = FILES_DIR / device_folder
 
@@ -494,7 +550,7 @@ async def create_folder(request: web.Request):
     if not ensure_authorized(request):
         return web.Response(status=403, text='Unauthorized')
 
-    token = get_session_cookie(request)
+    token = get_session_token(request)
     device_folder = get_session_device_folder(token)
     device_dir = FILES_DIR / device_folder
 
@@ -541,7 +597,7 @@ async def create_share_link(request: web.Request):
     if len(share_links) >= MAX_SHARE_LINKS:
         return web.json_response({'status': 'error', 'message': 'Share link limit reached'}, status=503)
 
-    token = get_session_cookie(request)
+    token = get_session_token(request)
     device_folder = get_session_device_folder(token)
     device_dir = FILES_DIR / device_folder
 
@@ -608,7 +664,7 @@ async def download_zip(request: web.Request):
     if not ensure_authorized(request):
         return web.Response(status=403, text='Unauthorized')
 
-    token = get_session_cookie(request)
+    token = get_session_token(request)
     device_folder = get_session_device_folder(token)
     device_dir = FILES_DIR / device_folder
 
@@ -638,7 +694,9 @@ async def download_zip(request: web.Request):
         await asyncio.sleep(ZIP_RETENTION_SECONDS)
         path.unlink(missing_ok=True)
 
-    asyncio.create_task(cleanup_later(zip_path))
+    task = asyncio.create_task(cleanup_later(zip_path))
+    _background_tasks.add(task)
+    task.add_done_callback(_background_tasks.discard)
     return web.json_response({'url': f"/downloads/temp/{quote(zip_path.name)}", 'name': 'negan-transfer-bundle.zip'})
 
 
@@ -660,7 +718,7 @@ async def check_duplicate(request: web.Request):
     if not ensure_authorized(request):
         return web.Response(status=403, text='Unauthorized')
 
-    token = get_session_cookie(request)
+    token = get_session_token(request)
     device_folder = get_session_device_folder(token)
     device_dir = FILES_DIR / device_folder
 
@@ -688,7 +746,7 @@ async def storage_info(request: web.Request):
     if not ensure_authorized(request):
         return web.Response(status=403, text='Unauthorized')
 
-    token = get_session_cookie(request)
+    token = get_session_token(request)
     device_folder = get_session_device_folder(token)
     device_dir = FILES_DIR / device_folder
 

@@ -31,6 +31,7 @@ async def test_chunked_upload(aiohttp_client, auth_cookie, csrf_token):
         'relativePath': 'chunked.txt',
         'name': 'chunked.txt',
         'size': total,
+        'chunkSize': chunk_size,
     }, headers={'X-CSRF-Token': csrf_token})
     assert resp.status == 200
     init = await resp.json()
@@ -65,6 +66,120 @@ async def test_chunked_upload(aiohttp_client, auth_cookie, csrf_token):
     assert result['status'] == 'ok'
     assert result['file']['name'] == 'chunked.txt'
     assert result['size'] == total
+
+
+def _device_dir(auth_cookie):
+    from server.auth import get_session_device_folder
+    return FILES_DIR / get_session_device_folder(auth_cookie)
+
+
+@pytest.mark.asyncio
+async def test_chunked_upload_out_of_order(aiohttp_client, auth_cookie, csrf_token):
+    """Chunks sent in a different order than their indices must still produce a correct file."""
+    aiohttp_client.session.cookie_jar.update_cookies({'session': auth_cookie})
+    content = b'B' * 90000  # 3 chunks of 30000 bytes
+    chunk_size = 30000
+    total = len(content)
+
+    resp = await aiohttp_client.post('/upload/init', json={
+        'relativePath': 'out_of_order.txt',
+        'name': 'out_of_order.txt',
+        'size': total,
+        'chunkSize': chunk_size,
+    }, headers={'X-CSRF-Token': csrf_token})
+    assert resp.status == 200
+    session_id = (await resp.json())['sessionId']
+
+    # Send chunks in reverse order.
+    for index in range(total // chunk_size - 1, -1, -1):
+        chunk = content[index * chunk_size:(index + 1) * chunk_size]
+        resp = await aiohttp_client.post(
+            f'/upload/chunk?sessionId={session_id}&chunkIndex={index}&chunkSize={len(chunk)}',
+            data=chunk,
+            headers={'X-CSRF-Token': csrf_token, 'Content-Type': 'application/octet-stream'},
+        )
+        assert resp.status == 200, resp.text
+
+    # Received count must be correct regardless of arrival order.
+    resp = await aiohttp_client.post('/upload/status', json={'sessionId': session_id},
+                                     headers={'X-CSRF-Token': csrf_token})
+    status = await resp.json()
+    assert status['received'] == total
+    assert status['percent'] == 100
+
+    resp = await aiohttp_client.post('/upload/complete', json={'sessionId': session_id},
+                                     headers={'X-CSRF-Token': csrf_token})
+    assert resp.status == 200
+    result = await resp.json()
+    assert result['status'] == 'ok'
+    assert result['size'] == total
+
+    # The saved file must contain exactly the original content.
+    saved = (_device_dir(auth_cookie) / 'out_of_order.txt').read_bytes()
+    assert saved == content
+
+
+@pytest.mark.asyncio
+async def test_chunked_upload_resume(aiohttp_client, auth_cookie, csrf_token):
+    """A failed upload can be resumed: chunks already received are kept, only the rest are sent."""
+    aiohttp_client.session.cookie_jar.update_cookies({'session': auth_cookie})
+    content = b'C' * 120000  # 4 chunks of 30000 bytes
+    chunk_size = 30000
+    total = len(content)
+
+    resp = await aiohttp_client.post('/upload/init', json={
+        'relativePath': 'resume.txt',
+        'name': 'resume.txt',
+        'size': total,
+        'chunkSize': chunk_size,
+    }, headers={'X-CSRF-Token': csrf_token})
+    assert resp.status == 200
+    session_id = (await resp.json())['sessionId']
+
+    # First attempt: send only the first two chunks, then the upload "fails"
+    # (the remaining chunks are never sent).
+    for index in range(2):
+        chunk = content[index * chunk_size:(index + 1) * chunk_size]
+        resp = await aiohttp_client.post(
+            f'/upload/chunk?sessionId={session_id}&chunkIndex={index}&chunkSize={len(chunk)}',
+            data=chunk,
+            headers={'X-CSRF-Token': csrf_token, 'Content-Type': 'application/octet-stream'},
+        )
+        assert resp.status == 200, resp.text
+
+    # The session is still alive and reflects the partial upload.
+    resp = await aiohttp_client.post('/upload/status', json={'sessionId': session_id},
+                                     headers={'X-CSRF-Token': csrf_token})
+    status = await resp.json()
+    assert status['received'] == 60000
+    assert status['percent'] == 50
+
+    # Resume: only send the remaining chunks (the server keeps the bytes already uploaded).
+    for index in range(2, total // chunk_size):
+        chunk = content[index * chunk_size:(index + 1) * chunk_size]
+        resp = await aiohttp_client.post(
+            f'/upload/chunk?sessionId={session_id}&chunkIndex={index}&chunkSize={len(chunk)}',
+            data=chunk,
+            headers={'X-CSRF-Token': csrf_token, 'Content-Type': 'application/octet-stream'},
+        )
+        assert resp.status == 200, resp.text
+
+    resp = await aiohttp_client.post('/upload/status', json={'sessionId': session_id},
+                                     headers={'X-CSRF-Token': csrf_token})
+    status = await resp.json()
+    assert status['received'] == total
+    assert status['percent'] == 100
+
+    resp = await aiohttp_client.post('/upload/complete', json={'sessionId': session_id},
+                                     headers={'X-CSRF-Token': csrf_token})
+    assert resp.status == 200
+    result = await resp.json()
+    assert result['status'] == 'ok'
+    assert result['size'] == total
+
+    # The saved file must contain exactly the original content.
+    saved = (_device_dir(auth_cookie) / 'resume.txt').read_bytes()
+    assert saved == content
 
 
 @pytest.mark.asyncio

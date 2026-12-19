@@ -1,7 +1,11 @@
 """Tests for chat, settings, and utility functions."""
+import tempfile
+from pathlib import Path
+
 import pytest
 
 from server.services.chat import clear_messages, get_messages, get_unread_count, mark_read, send_message
+from server.services.settings_store import SettingsStore
 
 
 def test_send_message():
@@ -36,7 +40,7 @@ def test_get_messages_since():
 def test_unread_count():
     clear_messages()
     msg1 = send_message('User1', 'Device1', 'msg1')
-    msg2 = send_message('User1', 'Device1', 'msg2')
+    send_message('User1', 'Device1', 'msg2')
     assert get_unread_count() == 2
     mark_read([msg1['id']])
     assert get_unread_count() == 1
@@ -56,12 +60,6 @@ def test_message_limit():
         send_message('User', 'Device', f'msg{i}')
     msgs = get_messages(limit=1000)
     assert len(msgs) == 500
-
-
-import tempfile
-from pathlib import Path
-
-from server.services.settings_store import SettingsStore
 
 
 @pytest.mark.asyncio

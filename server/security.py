@@ -30,7 +30,7 @@ def generate_csrf_token(session_token: str) -> str:
     return token
 
 
-def validate_csrf_token(token: str) -> bool:
+def validate_csrf_token(token: str | None) -> bool:
     if not token or token not in csrf_tokens:
         return False
     if time.time() - csrf_tokens[token] > CSRF_TOKEN_EXPIRY:

@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import json
 
 from aiohttp import web
@@ -27,7 +28,7 @@ class WebSocketManager:
                 if not self._connections[session_token]:
                     del self._connections[session_token]
 
-    async def broadcast(self, message: dict, session_token: str = None):
+    async def broadcast(self, message: dict, session_token: str | None = None):
         async with self._get_lock():
             if session_token:
                 connections = self._connections.get(session_token, set()).copy()
@@ -38,10 +39,8 @@ class WebSocketManager:
 
         data = json.dumps(message)
         for ws in connections:
-            try:
+            with contextlib.suppress(Exception):
                 await ws.send_str(data)
-            except Exception:
-                pass
 
     async def notify_file_uploaded(self, file_info: dict, session_token: str):
         await self.broadcast({'type': 'file_uploaded', 'file': file_info}, session_token)
@@ -55,7 +54,7 @@ class WebSocketManager:
     async def notify_peer_update(self, peers: list):
         await self.broadcast({'type': 'peers_update', 'peers': peers})
 
-    async def notify_client_update(self, clients: list, session_token: str = None):
+    async def notify_client_update(self, clients: list, session_token: str | None = None):
         await self.broadcast({'type': 'clients_update', 'clients': clients}, session_token)
 
 

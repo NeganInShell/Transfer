@@ -45,12 +45,7 @@ window.addEventListener('DOMContentLoaded', () => {
     const serverNameHeading = document.getElementById('serverNameHeading');
     const connectedDeviceText = document.getElementById('connectedDeviceText');
     const desktopNav = document.getElementById('desktopNav');
-    const mobileNav = document.getElementById('mobileNav');
-    const mobileSidebar = document.getElementById('mobileSidebar');
-    const sidebarBackdrop = document.getElementById('sidebarBackdrop');
-    const openSidebarBtn = document.getElementById('openSidebarBtn');
-    const closeSidebarBtn = document.getElementById('closeSidebarBtn');
-    const sidebarDeviceName = document.getElementById('sidebarDeviceName');
+    const bottomNav = document.getElementById('bottomNav');
     const drop = document.getElementById('drop');
     const input = document.getElementById('fileInput');
     const folderInput = document.getElementById('folderInput');
@@ -250,23 +245,41 @@ window.addEventListener('DOMContentLoaded', () => {
         updateCounts();
     }
 
+    // Icons for the mobile bottom nav (desktop nav is text-only and unchanged).
+    const NAV_ICONS = {
+        transfer: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15v-10M12 5l4 4M12 5l-4 4M5 19h14"/></svg>',
+        files: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>',
+        devices: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="13" rx="2"/><path d="M8 20h8M12 18v2"/></svg>',
+        remote: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M10 7h4M10 11h4M10 15h4"/></svg>',
+        admin: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>',
+        settings: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>',
+    };
+
     function renderNav() {
-        const render = (container, mobile = false) => {
-            container.innerHTML = '';
-            NAV_ITEMS.forEach((item) => {
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = `nav-btn${currentView === item ? ' active' : ''}`;
-                btn.textContent = t(`nav_${item}`);
-                btn.addEventListener('click', () => {
-                    if (mobile) closeSidebar();
-                    switchView(item);
-                });
-                container.appendChild(btn);
-            });
-        };
-        render(desktopNav, false);
-        render(mobileNav, true);
+        // Desktop nav: text-only buttons (unchanged layout).
+        desktopNav.innerHTML = '';
+        NAV_ITEMS.forEach((item) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `nav-btn${currentView === item ? ' active' : ''}`;
+            btn.textContent = t(`nav_${item}`);
+            btn.addEventListener('click', () => switchView(item));
+            desktopNav.appendChild(btn);
+        });
+
+        // Mobile bottom nav: icon + label buttons (shown only under 768px).
+        bottomNav.innerHTML = '';
+        NAV_ITEMS.forEach((item) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `nav-btn${currentView === item ? ' active' : ''}`;
+            btn.innerHTML = NAV_ICONS[item] || '';
+            const label = document.createElement('span');
+            label.textContent = t(`nav_${item}`);
+            btn.appendChild(label);
+            btn.addEventListener('click', () => switchView(item));
+            bottomNav.appendChild(btn);
+        });
     }
 
     function switchView(view) {
@@ -275,24 +288,7 @@ window.addEventListener('DOMContentLoaded', () => {
             section.classList.toggle('hidden', section.id !== `section-${view}`);
             section.classList.toggle('active', section.id === `section-${view}`);
         });
-        closeSidebar();
         renderNav();
-    }
-
-    function openSidebar() {
-        mobileSidebar.classList.add('open');
-        sidebarBackdrop.classList.remove('hidden');
-        requestAnimationFrame(() => sidebarBackdrop.classList.add('visible'));
-    }
-
-    function closeSidebar() {
-        mobileSidebar.classList.remove('open');
-        sidebarBackdrop.classList.remove('visible');
-        setTimeout(() => {
-            if (!mobileSidebar.classList.contains('open')) {
-                sidebarBackdrop.classList.add('hidden');
-            }
-        }, 220);
     }
 
     function updateUploadSummary() {
@@ -339,7 +335,6 @@ window.addEventListener('DOMContentLoaded', () => {
         serverUrl.textContent = info.manualUrl || info.serverUrl;
         serverNameHeading.textContent = settingsState.serverName || info.appName || 'Transfer';
         connectedDeviceText.textContent = currentDeviceName || '';
-        sidebarDeviceName.textContent = currentDeviceName || '';
         fillSettings();
         const sslCard = document.getElementById('sslCard');
         if (sslCard && info.useHttps) {
@@ -373,7 +368,6 @@ window.addEventListener('DOMContentLoaded', () => {
         if (window._bootApi) window._bootApi('POST /api/register-client → ' + res.status);
         if (!res.ok) throw new Error('register failed');
         connectedDeviceText.textContent = currentDeviceName;
-        sidebarDeviceName.textContent = currentDeviceName;
     }
 
     function renderCategories() {
@@ -999,10 +993,12 @@ window.addEventListener('DOMContentLoaded', () => {
     }
 
     const UPLOAD_CHUNK_SIZE = 8 * 1024 * 1024; // 8MB per chunk
-    const UPLOAD_RETRIES = 3;
+    const UPLOAD_RETRIES = 5; // max attempts per chunk (with backoff)
+    const UPLOAD_CHUNK_CONCURRENCY = 4; // parallel chunks per file
 
-    async function uploadFileChunked(file, relativePath, progressNode, speedNode) {
-        // Initialize the upload session on the server side.
+    // Initialize the upload session on the server side and return a session
+    // state object describing the file and its chunks.
+    async function initUploadSession(file, relativePath) {
         const initRes = await fetch('/upload/init', {
             method: 'POST',
             credentials: 'include',
@@ -1011,75 +1007,139 @@ window.addEventListener('DOMContentLoaded', () => {
                 relativePath: relativePath || file.webkitRelativePath || file.name,
                 name: file.name,
                 size: file.size,
+                chunkSize: UPLOAD_CHUNK_SIZE,
             }),
         });
         if (!initRes.ok) throw new Error('failed to init upload');
         const init = await initRes.json();
         const sessionId = init.sessionId;
         const chunkSize = init.chunkSize || UPLOAD_CHUNK_SIZE;
-
-        // Compute how many chunks the file needs.
         const totalSize = file.size;
         const totalChunks = Math.ceil(totalSize / chunkSize);
-
-        // Upload each chunk. We do this sequentially (no parallel chunks per file)
-        // to keep memory usage low and avoid overwhelming the server, but the
-        // overall parallelism across files is controlled by MAX_PARALLEL_UPLOADS.
-        let bytesUploaded = 0;
-        let lastTime = performance.now();
-
-        for (let i = 0; i < totalChunks; i++) {
-            const start = i * chunkSize;
+        const session = {
+            sessionId,
+            chunkSize,
+            totalSize,
+            totalChunks,
+            // Chunks uploaded successfully. A failed chunk is retried in place and
+            // a resume continues from here instead of restarting from the beginning.
+            doneChunks: new Set(),
+            // Cache of chunk bytes so parallel/retried sends reuse the same data.
+            chunkCache: {},
+            bytesUploaded: 0,
+            lastTime: performance.now(),
+        };
+        session.getChunkData = async (index) => {
+            if (session.chunkCache[index]) return session.chunkCache[index];
+            const start = index * chunkSize;
             const end = Math.min(start + chunkSize, totalSize);
-            const chunk = file.slice(start, end); // `end` used implicitly by slice
-            const chunkData = await chunk.arrayBuffer();
+            const chunk = file.slice(start, end);
+            const data = await chunk.arrayBuffer();
+            session.chunkCache[index] = data;
+            return data;
+        };
+        return session;
+    }
 
-            let lastError = null;
-            for (let attempt = 0; attempt < UPLOAD_RETRIES; attempt++) {
-                try {
-                    const res = await fetch(
-                        `/upload/chunk?sessionId=${sessionId}&chunkIndex=${i}&chunkSize=${chunk.size}`,
-                        {
-                            method: 'POST',
-                            credentials: 'include',
-                            headers: { 'X-CSRF-Token': csrfToken, 'Content-Type': 'application/octet-stream' },
-                            body: new Blob([chunkData]),
-                        },
-                    );
-                    if (res.ok) {
-                        const data = await res.json();
-                        const prevUploaded = bytesUploaded;
-                        bytesUploaded = data.received || bytesUploaded + chunk.size;
-                        const now = performance.now();
-                        const deltaLoaded = bytesUploaded - prevUploaded;
-                        const deltaSeconds = Math.max((now - lastTime) / 1000, 0.001);
-                        lastTime = now;
-                        progressNode.value = (bytesUploaded / totalSize) * 100;
-                        if (deltaLoaded > 0 && deltaSeconds > 0) {
-                            speedNode.textContent = `${formatBytes(deltaLoaded / deltaSeconds)}/s`;
-                        }
-                        lastError = null;
-                        break;
+    // Upload a single chunk, retrying with exponential backoff on failure.
+    // Returns true on success, false if it exhausts all retries.
+    async function sendChunk(session, index, progressNode, speedNode) {
+        const chunkData = await session.getChunkData(index);
+        const chunkByteSize = chunkData.byteLength;
+        for (let attempt = 0; attempt < UPLOAD_RETRIES; attempt++) {
+            try {
+                const res = await fetch(
+                    `/upload/chunk?sessionId=${session.sessionId}&chunkIndex=${index}&chunkSize=${chunkByteSize}`,
+                    {
+                        method: 'POST',
+                        credentials: 'include',
+                        headers: { 'X-CSRF-Token': csrfToken, 'Content-Type': 'application/octet-stream' },
+                        body: new Blob([chunkData]),
+                    },
+                );
+                if (res.ok) {
+                    const data = await res.json();
+                    const prevUploaded = session.bytesUploaded;
+                    session.bytesUploaded = data.received || session.bytesUploaded + chunkByteSize;
+                    const now = performance.now();
+                    const deltaLoaded = session.bytesUploaded - prevUploaded;
+                    const deltaSeconds = Math.max((now - session.lastTime) / 1000, 0.001);
+                    session.lastTime = now;
+                    progressNode.value = (session.bytesUploaded / session.totalSize) * 100;
+                    if (deltaLoaded > 0 && deltaSeconds > 0) {
+                        speedNode.textContent = `${formatBytes(deltaLoaded / deltaSeconds)}/s`;
                     }
-                    lastError = new Error(res.statusText || 'chunk upload failed');
-                } catch (e) {
-                    lastError = e;
+                    session.doneChunks.add(index);
+                    return true;
+                }
+                // Non-ok response: fall through to retry.
+            } catch (_e) {
+                // Network error: fall through to retry.
+            }
+            if (attempt < UPLOAD_RETRIES - 1) {
+                // Exponential backoff: 0.5s, 1s, 2s, 4s (capped at 8s).
+                await new Promise((resolve) => setTimeout(resolve, Math.min(500 * 2 ** attempt, 8000)));
+            }
+        }
+        return false;
+    }
+
+    // Send all chunks that have not been uploaded yet (in parallel, bounded
+    // concurrency). Returns true if every chunk succeeded, false otherwise.
+    async function sendRemainingChunks(session, progressNode, speedNode) {
+        const pending = [];
+        for (let i = 0; i < session.totalChunks; i++) {
+            if (!session.doneChunks.has(i)) pending.push(i);
+        }
+        let nextIndex = 0;
+        let failedChunk = null;
+        async function worker() {
+            while (nextIndex < pending.length) {
+                const index = pending[nextIndex];
+                nextIndex += 1;
+                if (!(await sendChunk(session, index, progressNode, speedNode))) {
+                    failedChunk = index;
+                    return;
                 }
             }
-            if (lastError) throw lastError;
         }
+        const workers = Array.from({ length: Math.min(UPLOAD_CHUNK_CONCURRENCY, pending.length) }, () => worker());
+        await Promise.all(workers);
+        if (failedChunk !== null) {
+            session.failedChunk = failedChunk;
+            return false;
+        }
+        return true;
+    }
 
-        // Finalize the upload.
+    // Finalize the upload on the server side.
+    async function completeUpload(session, speedNode) {
         const completeRes = await fetch('/upload/complete', {
             method: 'POST',
             credentials: 'include',
             headers: { 'Content-Type': 'application/json', ...csrfHeaders() },
-            body: JSON.stringify({ sessionId }),
+            body: JSON.stringify({ sessionId: session.sessionId }),
         });
         if (!completeRes.ok) throw new Error('failed to complete upload');
         const complete = await completeRes.json();
         speedNode.textContent = t('uploadComplete');
         return complete;
+    }
+
+    // Check whether an existing session is still alive on the server (i.e. we can
+    // resume from the last successful chunk) or whether it has expired.
+    async function sessionIsActive(sessionId) {
+        try {
+            const res = await fetch('/upload/status', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json', ...csrfHeaders() },
+                body: JSON.stringify({ sessionId }),
+            });
+            return res.ok;
+        } catch (_e) {
+            return false;
+        }
     }
 
     async function checkDuplicate(file) {
@@ -1115,7 +1175,11 @@ window.addEventListener('DOMContentLoaded', () => {
         const speed = document.createElement('span');
         speed.className = 'muted';
         speed.textContent = t('waiting');
-        row.append(meta, progress, speed);
+        const retryBtn = document.createElement('button');
+        retryBtn.type = 'button';
+        retryBtn.className = 'retry-btn hidden';
+        retryBtn.textContent = t('retryUpload');
+        row.append(meta, progress, speed, retryBtn);
         uploadList.prepend(row);
 
         activeUploads += 1;
@@ -1129,8 +1193,61 @@ window.addEventListener('DOMContentLoaded', () => {
                     speed.textContent = t('waiting');
                 } catch (_e) {}
             }
-            await uploadFileChunked(uploadFile, relativePath, progress, speed);
-            addLogEntry('upload', file.name, file.size);
+
+            const session = await initUploadSession(uploadFile, relativePath);
+            if (await sendRemainingChunks(session, progress, speed)) {
+                await completeUpload(session, speed);
+                addLogEntry('upload', file.name, file.size);
+                row.classList.add('done');
+                return;
+            }
+
+            // Failed: keep the server-side session alive so the user can resume
+            // from the last successful chunk via the retry button (instead of
+            // restarting the whole file from the beginning).
+            speed.textContent = t('uploadFailed');
+            row.classList.add('error');
+            retryBtn.classList.remove('hidden');
+            retryBtn.onclick = async () => {
+                retryBtn.classList.add('hidden');
+                speed.textContent = t('waiting');
+                row.classList.remove('error');
+                activeUploads += 1;
+                updateUploadSummary();
+                try {
+                    if (await sessionIsActive(session.sessionId)) {
+                        // Resume: only send the chunks that have not been uploaded yet.
+                        if (await sendRemainingChunks(session, progress, speed)) {
+                            await completeUpload(session, speed);
+                            addLogEntry('upload', file.name, file.size);
+                            row.classList.add('done');
+                        } else {
+                            speed.textContent = t('uploadFailed');
+                            row.classList.add('error');
+                            retryBtn.classList.remove('hidden');
+                        }
+                    } else {
+                        // Session expired on the server: start a fresh session and upload from the beginning.
+                        const fresh = await initUploadSession(uploadFile, relativePath);
+                        if (await sendRemainingChunks(fresh, progress, speed)) {
+                            await completeUpload(fresh, speed);
+                            addLogEntry('upload', file.name, file.size);
+                            row.classList.add('done');
+                        } else {
+                            speed.textContent = t('uploadFailed');
+                            row.classList.add('error');
+                            retryBtn.classList.remove('hidden');
+                        }
+                    }
+                } catch (_e) {
+                    speed.textContent = t('uploadFailed');
+                    row.classList.add('error');
+                    retryBtn.classList.remove('hidden');
+                } finally {
+                    activeUploads -= 1;
+                    updateUploadSummary();
+                }
+            };
         } catch (error) {
             speed.textContent = t('uploadFailed');
             row.classList.add('error');
@@ -1576,13 +1693,6 @@ window.addEventListener('DOMContentLoaded', () => {
         currentLanguage = currentLanguage === 'fa' ? 'en' : 'fa';
         localStorage.setItem('negan-language', currentLanguage);
         applyTranslations();
-    });
-
-    openSidebarBtn.addEventListener('click', openSidebar);
-    closeSidebarBtn.addEventListener('click', closeSidebar);
-    sidebarBackdrop.addEventListener('click', closeSidebar);
-    window.addEventListener('resize', () => {
-        if (window.innerWidth > 760) closeSidebar();
     });
 
     drop.addEventListener('dragover', (event) => {
