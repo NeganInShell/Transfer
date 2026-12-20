@@ -23,6 +23,21 @@ class WebSocketManager:
             if session_token not in self._connections:
                 self._connections[session_token] = set()
             self._connections[session_token].add(ws)
+        # Tell this device about any streaming session that is already active so
+        # it can show the "join" box and become a viewer (late joiner).
+        await self.notify_active_rtc_sessions(ws, session_token)
+
+    async def notify_active_rtc_sessions(self, ws: web.WebSocketResponse, session_token: str) -> None:
+        """Send active RTC session info to a newly connected device (late joiner)."""
+        async with self._get_lock():
+            sessions = [
+                {'type': 'rtc_start', 'sessionId': sid, 'mediaType': s['media_type'], 'sourceToken': s['source']}
+                for sid, s in self._rtc_sessions.items()
+                if s['source'] != session_token
+            ]
+        for session in sessions:
+            with contextlib.suppress(Exception):
+                await ws.send_str(json.dumps(session))
 
     async def disconnect(self, ws: web.WebSocketResponse, session_token: str):
         async with self._get_lock():

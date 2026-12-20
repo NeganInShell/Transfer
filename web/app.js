@@ -826,10 +826,22 @@ window.addEventListener('DOMContentLoaded', () => {
     let rtcViewerPc = null;          // RTCPeerConnection (viewer device)
     let rtcViewerSessionId = null;   // session id being viewed
     let rtcViewerSourceToken = null; // source token of the session being viewed
+    let rtcViewerStream = null;      // MediaStream built from received tracks (viewer)
 
     function sendWsMessage(msg) {
         if (ws && ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify(msg));
+        }
+    }
+
+    // Add an ICE candidate, supporting both the standard `addCandidate` and the
+    // legacy `addIceCandidate` (older/restricted WebRTC builds only expose the
+    // legacy name). Swallowed failures are non-fatal.
+    function addIceCandidateSafe(pc, candidate) {
+        if (typeof pc.addCandidate === 'function') {
+            pc.addCandidate(candidate).catch(() => {});
+        } else if (typeof pc.addIceCandidate === 'function') {
+            pc.addIceCandidate(candidate);
         }
     }
 
@@ -879,6 +891,10 @@ window.addEventListener('DOMContentLoaded', () => {
 
         (async () => {
             try {
+                // Attach the captured stream so the viewer actually receives video.
+                if (rtcStream) {
+                    rtcStream.getTracks().forEach(track => pc.addTrack(track));
+                }
                 const offer = await pc.createOffer();
                 await pc.setLocalDescription(offer);
                 sendWsMessage({ type: 'rtc', to: viewerToken, data: { sdp: offer.sdp } });
@@ -900,7 +916,17 @@ window.addEventListener('DOMContentLoaded', () => {
         updateViewerCount();
     }
 
+    // getUserMedia/getDisplayMedia only exist in a secure context (https:// or
+    // localhost). When served over plain HTTP to a phone the APIs are absent.
+    function isMediaCaptureAvailable() {
+        return !!(navigator && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+    }
+
     async function startRemoteCamera() {
+        if (!isMediaCaptureAvailable()) {
+            showNotification(t('remoteSecureContext'));
+            return;
+        }
         try {
             const constraints = { video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false };
             const stream = await navigator.mediaDevices.getUserMedia(constraints);
@@ -913,6 +939,10 @@ window.addEventListener('DOMContentLoaded', () => {
     }
 
     async function startRemoteScreen() {
+        if (!isMediaCaptureAvailable()) {
+            showNotification(t('remoteSecureContext'));
+            return;
+        }
         try {
             const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
             showRemotePreview(stream);
@@ -942,8 +972,13 @@ window.addEventListener('DOMContentLoaded', () => {
         if (rtcViewerPc) {
             rtcViewerPc.onicecandidate = null;
             rtcViewerPc.onconnectionstatechange = null;
+            rtcViewerPc.ontrack = null;
             rtcViewerPc.close();
             rtcViewerPc = null;
+        }
+        if (rtcViewerStream) {
+            rtcViewerStream.getTracks().forEach(track => track.stop());
+            rtcViewerStream = null;
         }
         if (rtcViewerSessionId) {
             sendWsMessage({ type: 'rtc_leave', sessionId: rtcViewerSessionId });
@@ -989,6 +1024,22 @@ window.addEventListener('DOMContentLoaded', () => {
             if (pc.connectionState === 'failed' && rtcViewerPc === pc) {
                 showNotification(t('remoteStreamLost'));
                 stopRemote();
+            }
+        };
+        // Collect incoming tracks into a single MediaStream. Using `ontrack`
+        // (the modern API) works when the source sends tracks via addTrack; the
+        // legacy getRemoteStreams() returns empty in that case.
+        pc.ontrack = (event) => {
+            if (!event.track) return;
+            if (!rtcViewerStream) rtcViewerStream = new MediaStream();
+            rtcViewerStream.addTrack(event.track);
+            const video = document.getElementById('remoteVideo');
+            if (video) video.srcObject = rtcViewerStream;
+            const videoTrack = rtcViewerStream.getVideoTracks()[0];
+            if (videoTrack) {
+                const settings = videoTrack.getSettings();
+                document.getElementById('remoteInfo').textContent =
+                    `${settings.width || '?'}x${settings.height || '?'} | ${videoTrack.label}`;
             }
         };
         const container = document.getElementById('remoteVideoContainer');
@@ -1796,7 +1847,7 @@ window.addEventListener('DOMContentLoaded', () => {
         if (rtcSourcePcs.has(from)) {
             const pc = rtcSourcePcs.get(from);
             if (data && data.candidate) {
-                pc.addCandidate(data.candidate).catch(() => {});
+                addIceCandidateSafe(pc, data.candidate);
             } else if (data && data.sdp) {
                 pc.setRemoteDescription(data.sdp).catch(e => showNotification('RTC error: ' + e.message));
             }
@@ -1805,22 +1856,15 @@ window.addEventListener('DOMContentLoaded', () => {
         // As viewer: offer / ICE candidate from the source
         if (rtcViewerPc && from === rtcViewerSourceToken) {
             if (data && data.candidate) {
-                rtcViewerPc.addCandidate(data.candidate).catch(() => {});
+                addIceCandidateSafe(rtcViewerPc, data.candidate);
             } else if (data && data.sdp) {
                 rtcViewerPc.setRemoteDescription(data.sdp)
                     .then(async () => {
                         const answer = await rtcViewerPc.createAnswer();
                         await rtcViewerPc.setLocalDescription(answer);
                         sendWsMessage({ type: 'rtc', to: rtcViewerSourceToken, data: { sdp: answer.sdp } });
-                        const stream = rtcViewerPc.getRemoteStreams()[0];
-                        if (stream) {
-                            const video = document.getElementById('remoteVideo');
-                            video.srcObject = stream;
-                            const track = stream.getVideoTracks()[0];
-                            const settings = track.getSettings();
-                            document.getElementById('remoteInfo').textContent =
-                                `${settings.width || '?'}x${settings.height || '?'} | ${track.label}`;
-                        }
+                        // Incoming tracks are attached to the <video> via the
+                        // pc.ontrack handler set up in joinRtcSession().
                     })
                     .catch(e => showNotification('RTC error: ' + e.message));
             }
