@@ -243,6 +243,11 @@ window._boot('HTML parsed, overlay active');
                         <button id="remoteScreenBtn" class="primary-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="13" rx="2"/><path d="M8 20h8M12 18v2"/></svg><span data-i18n="remoteScreen">صفحه‌نمایش</span></button>
                         <button id="remoteFlashBtn" class="ghost-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h6l-1 8 9-12h-6z"/></svg><span data-i18n="remoteFlash">فلاش</span></button>
                         <button id="remoteStopBtn" class="danger-btn hidden"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="12" height="14" rx="2"/></svg><span data-i18n="remoteStop">توقف</span></button>
+                        <span id="remoteViewerCount" class="remote-viewer-count"></span>
+                    </div>
+                    <div id="remoteJoinBox" class="remote-join-box hidden">
+                        <p id="remoteJoinText" class="muted"></p>
+                        <button id="remoteJoinBtn" class="primary-btn"><span data-i18n="remoteJoin">اتصال</span></button>
                     </div>
                     <div id="remoteVideoContainer" class="remote-video-container hidden">
                         <video id="remoteVideo" autoplay playsinline muted></video>

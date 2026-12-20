@@ -819,22 +819,94 @@ window.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    let remoteStream = null;
+    // --- WebRTC remote streaming (server only relays signaling; video is P2P over LAN) ---
+    let rtcStream = null;            // captured MediaStream (source device)
+    let rtcSessionId = null;         // active RTC session id (source)
+    let rtcSourcePcs = new Map();    // viewerToken -> RTCPeerConnection (source)
+    let rtcViewerPc = null;          // RTCPeerConnection (viewer device)
+    let rtcViewerSessionId = null;   // session id being viewed
+    let rtcViewerSourceToken = null; // source token of the session being viewed
+
+    function sendWsMessage(msg) {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify(msg));
+        }
+    }
+
+    function showRemotePreview(stream) {
+        const video = document.getElementById('remoteVideo');
+        const container = document.getElementById('remoteVideoContainer');
+        const stopBtn = document.getElementById('remoteStopBtn');
+        video.srcObject = stream;
+        container.classList.remove('hidden');
+        stopBtn.classList.remove('hidden');
+        const track = stream.getVideoTracks()[0];
+        const settings = track.getSettings();
+        document.getElementById('remoteInfo').textContent = `${settings.width || '?'}x${settings.height || '?'} | ${track.label}`;
+    }
+
+    function hideRemotePreview() {
+        const video = document.getElementById('remoteVideo');
+        const container = document.getElementById('remoteVideoContainer');
+        const stopBtn = document.getElementById('remoteStopBtn');
+        if (video) video.srcObject = null;
+        if (container) container.classList.add('hidden');
+        if (stopBtn) stopBtn.classList.add('hidden');
+    }
+
+    function updateViewerCount() {
+        const el = document.getElementById('remoteViewerCount');
+        if (el) el.textContent = t('remoteViewerCount', { n: rtcSourcePcs.size });
+    }
+
+    function createRtcPeerForViewer(viewerToken) {
+        const pc = new RTCPeerConnection({ iceServers: [] });
+        rtcSourcePcs.set(viewerToken, pc);
+
+        pc.onicecandidate = (event) => {
+            if (event.candidate) {
+                sendWsMessage({ type: 'rtc', to: viewerToken, data: { candidate: event.candidate.toJSON() } });
+            }
+        };
+        pc.onconnectionstatechange = () => {
+            if (['disconnected', 'failed'].includes(pc.connectionState)) {
+                rtcSourcePcs.delete(viewerToken);
+                pc.onconnectionstatechange = null;
+                pc.close();
+                updateViewerCount();
+            }
+        };
+
+        (async () => {
+            try {
+                const offer = await pc.createOffer();
+                await pc.setLocalDescription(offer);
+                sendWsMessage({ type: 'rtc', to: viewerToken, data: { sdp: offer.sdp } });
+            } catch (e) {
+                rtcSourcePcs.delete(viewerToken);
+                pc.close();
+                updateViewerCount();
+            }
+        })();
+    }
+
+    function handleRtcViewers(sessionId, viewerTokens) {
+        rtcSessionId = sessionId;
+        for (const token of viewerTokens) {
+            if (!rtcSourcePcs.has(token)) {
+                createRtcPeerForViewer(token);
+            }
+        }
+        updateViewerCount();
+    }
 
     async function startRemoteCamera() {
         try {
             const constraints = { video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false };
-            remoteStream = await navigator.mediaDevices.getUserMedia(constraints);
-            const video = document.getElementById('remoteVideo');
-            const container = document.getElementById('remoteVideoContainer');
-            const stopBtn = document.getElementById('remoteStopBtn');
-            video.srcObject = remoteStream;
-            container.classList.remove('hidden');
-            stopBtn.classList.remove('hidden');
-
-            const track = remoteStream.getVideoTracks()[0];
-            const settings = track.getSettings();
-            document.getElementById('remoteInfo').textContent = `${settings.width || '?'}x${settings.height || '?'} | ${track.label}`;
+            const stream = await navigator.mediaDevices.getUserMedia(constraints);
+            showRemotePreview(stream);
+            rtcStream = stream;
+            sendWsMessage({ type: 'rtc_start', mediaType: 'camera' });
         } catch (e) {
             showNotification('Camera access denied: ' + e.message);
         }
@@ -842,34 +914,89 @@ window.addEventListener('DOMContentLoaded', () => {
 
     async function startRemoteScreen() {
         try {
-            remoteStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
-            const video = document.getElementById('remoteVideo');
-            const container = document.getElementById('remoteVideoContainer');
-            const stopBtn = document.getElementById('remoteStopBtn');
-            video.srcObject = remoteStream;
-            container.classList.remove('hidden');
-            stopBtn.classList.remove('hidden');
-
-            remoteStream.getVideoTracks()[0].onended = () => stopRemote();
-            const track = remoteStream.getVideoTracks()[0];
-            const settings = track.getSettings();
-            document.getElementById('remoteInfo').textContent = `Screen | ${settings.width || '?'}x${settings.height || '?'}`;
+            const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+            showRemotePreview(stream);
+            rtcStream = stream;
+            stream.getVideoTracks()[0].onended = () => stopRemote();
+            sendWsMessage({ type: 'rtc_start', mediaType: 'screen' });
         } catch (e) {
             showNotification('Screen share denied: ' + e.message);
         }
     }
 
     function stopRemote() {
-        if (remoteStream) {
-            remoteStream.getTracks().forEach(track => track.stop());
-            remoteStream = null;
+        if (rtcStream) {
+            rtcStream.getTracks().forEach(track => track.stop());
+            rtcStream = null;
         }
-        const video = document.getElementById('remoteVideo');
+        for (const pc of rtcSourcePcs.values()) {
+            pc.onicecandidate = null;
+            pc.onconnectionstatechange = null;
+            pc.close();
+        }
+        rtcSourcePcs.clear();
+        if (rtcSessionId) {
+            sendWsMessage({ type: 'rtc_stop', sessionId: rtcSessionId });
+            rtcSessionId = null;
+        }
+        if (rtcViewerPc) {
+            rtcViewerPc.onicecandidate = null;
+            rtcViewerPc.onconnectionstatechange = null;
+            rtcViewerPc.close();
+            rtcViewerPc = null;
+        }
+        if (rtcViewerSessionId) {
+            sendWsMessage({ type: 'rtc_leave', sessionId: rtcViewerSessionId });
+        }
+        rtcViewerSessionId = null;
+        rtcViewerSourceToken = null;
+        hideRemotePreview();
+        const joinBox = document.getElementById('remoteJoinBox');
+        if (joinBox) joinBox.classList.add('hidden');
+        updateViewerCount();
+    }
+
+    function showRtcJoinBox(sessionId, mediaType, sourceToken) {
+        if (rtcViewerPc) return; // already viewing something
+        const box = document.getElementById('remoteJoinBox');
+        const text = document.getElementById('remoteJoinText');
+        const btn = document.getElementById('remoteJoinBtn');
+        if (!box) return;
+        text.textContent = mediaType === 'screen' ? t('remoteJoinScreenHint') : t('remoteJoinCameraHint');
+        btn.textContent = t('remoteJoin');
+        box.classList.remove('hidden');
+        btn.onclick = () => joinRtcSession(sessionId, sourceToken);
+    }
+
+    function hideRtcJoinBox() {
+        const box = document.getElementById('remoteJoinBox');
+        if (box) box.classList.add('hidden');
+    }
+
+    async function joinRtcSession(sessionId, sourceToken) {
+        hideRtcJoinBox();
+        sendWsMessage({ type: 'rtc_join', sessionId });
+        rtcViewerSessionId = sessionId;
+        rtcViewerSourceToken = sourceToken;
+        const pc = new RTCPeerConnection({ iceServers: [] });
+        rtcViewerPc = pc;
+        pc.onicecandidate = (event) => {
+            if (event.candidate) {
+                sendWsMessage({ type: 'rtc', to: sourceToken, data: { candidate: event.candidate.toJSON() } });
+            }
+        };
+        pc.onconnectionstatechange = () => {
+            if (pc.connectionState === 'failed' && rtcViewerPc === pc) {
+                showNotification(t('remoteStreamLost'));
+                stopRemote();
+            }
+        };
         const container = document.getElementById('remoteVideoContainer');
         const stopBtn = document.getElementById('remoteStopBtn');
-        if (video) video.srcObject = null;
-        if (container) container.classList.add('hidden');
-        if (stopBtn) stopBtn.classList.add('hidden');
+        container.classList.remove('hidden');
+        stopBtn.classList.remove('hidden');
+        document.getElementById('remoteInfo').textContent = t('remoteConnecting');
+        // The source will send an offer via the 'rtc' signaling message.
     }
 
     async function runSpeedTest() {
@@ -892,10 +1019,14 @@ window.addEventListener('DOMContentLoaded', () => {
 
     const remoteCameraBtn = document.getElementById('remoteCameraBtn');
     const remoteScreenBtn = document.getElementById('remoteScreenBtn');
+    const remoteFlashBtn = document.getElementById('remoteFlashBtn');
     const remoteStopBtn = document.getElementById('remoteStopBtn');
 
     if (remoteCameraBtn) remoteCameraBtn.addEventListener('click', startRemoteCamera);
     if (remoteScreenBtn) remoteScreenBtn.addEventListener('click', startRemoteScreen);
+    if (remoteFlashBtn) remoteFlashBtn.addEventListener('click', () => {
+        showNotification(t('remoteFlashUnsupported'));
+    });
     if (remoteStopBtn) remoteStopBtn.addEventListener('click', stopRemote);
 
     const speedTestBtn = document.getElementById('speedTestBtn');
@@ -1642,8 +1773,57 @@ window.addEventListener('DOMContentLoaded', () => {
                 clientsCache = data.clients || [];
                 renderClients();
                 break;
+            case 'rtc_session_started':
+                rtcSessionId = data.sessionId;
+                showNotification(t('remoteStreamingStarted'));
+                break;
+            case 'rtc_start':
+                showRtcJoinBox(data.sessionId, data.mediaType, data.sourceToken);
+                break;
+            case 'rtc_viewers':
+                handleRtcViewers(data.sessionId, data.viewers || []);
+                break;
+            case 'rtc':
+                handleRtcSignal(data.from, data.data);
+                break;
             case 'pong':
                 break;
+        }
+    }
+
+    function handleRtcSignal(from, data) {
+        // As source: answer / ICE candidate from a viewer
+        if (rtcSourcePcs.has(from)) {
+            const pc = rtcSourcePcs.get(from);
+            if (data && data.candidate) {
+                pc.addCandidate(data.candidate).catch(() => {});
+            } else if (data && data.sdp) {
+                pc.setRemoteDescription(data.sdp).catch(e => showNotification('RTC error: ' + e.message));
+            }
+            return;
+        }
+        // As viewer: offer / ICE candidate from the source
+        if (rtcViewerPc && from === rtcViewerSourceToken) {
+            if (data && data.candidate) {
+                rtcViewerPc.addCandidate(data.candidate).catch(() => {});
+            } else if (data && data.sdp) {
+                rtcViewerPc.setRemoteDescription(data.sdp)
+                    .then(async () => {
+                        const answer = await rtcViewerPc.createAnswer();
+                        await rtcViewerPc.setLocalDescription(answer);
+                        sendWsMessage({ type: 'rtc', to: rtcViewerSourceToken, data: { sdp: answer.sdp } });
+                        const stream = rtcViewerPc.getRemoteStreams()[0];
+                        if (stream) {
+                            const video = document.getElementById('remoteVideo');
+                            video.srcObject = stream;
+                            const track = stream.getVideoTracks()[0];
+                            const settings = track.getSettings();
+                            document.getElementById('remoteInfo').textContent =
+                                `${settings.width || '?'}x${settings.height || '?'} | ${track.label}`;
+                        }
+                    })
+                    .catch(e => showNotification('RTC error: ' + e.message));
+            }
         }
     }
 
