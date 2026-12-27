@@ -25,10 +25,49 @@ def save_server_url(url):
     config_file.write_text(json.dumps({'server': url}))
 
 
+_SESSION = ''
+_CSRF = ''
+
+def _auth_headers():
+    headers = {}
+    if _SESSION:
+        headers['Cookie'] = f'session={_SESSION}'
+    if _CSRF:
+        headers['X-CSRF-Token'] = _CSRF
+    return headers
+
+def authenticate(server_url=None, password=None):
+    global _SESSION, _CSRF
+    url = server_url or get_server_url()
+    if not password:
+        password = os.environ.get('TRANSFER_PASSWORD')
+    if not password:
+        print('Error: password required (set TRANSFER_PASSWORD or use `transfer login <url> <password>)')
+        return False
+    try:
+        req = Request(f'{url}/api/auth/login', data=json.dumps({'password': password}).encode(), headers={'Content-Type': 'application/json'})
+        with urlopen(req, timeout=10) as resp:
+            set_cookie = resp.headers.get('Set-Cookie') or ''
+            if resp.status != 200:
+                print('Login failed')
+                return False
+            result = json.loads(resp.read())
+            if result.get('status') != 'ok':
+                print('Login failed')
+                return False
+            _SESSION = set_cookie.split(';')[0].split('=', 1)[1] if '=' in set_cookie else ''
+            req2 = Request(f'{url}/api/csrf', headers={'Cookie': f'session={_SESSION}'} if _SESSION else {})
+            with urlopen(req2, timeout=10) as resp2:
+                _CSRF = json.loads(resp2.read()).get('token', '')
+        return True
+    except URLError as e:
+        print(f'Login error: {e}')
+        return False
+
 def api_get(path, server_url=None):
     url = f"{server_url or get_server_url()}{path}"
     try:
-        req = Request(url)
+        req = Request(url, headers=_auth_headers())
         with urlopen(req, timeout=10) as resp:
             return json.loads(resp.read())
     except URLError as e:
@@ -40,7 +79,7 @@ def api_post(path, data, server_url=None):
     url = f"{server_url or get_server_url()}{path}"
     try:
         payload = json.dumps(data).encode('utf-8')
-        req = Request(url, data=payload, headers={'Content-Type': 'application/json'})
+        req = Request(url, data=payload, headers={'Content-Type': 'application/json', **_auth_headers()})
         with urlopen(req, timeout=30) as resp:
             return json.loads(resp.read())
     except URLError as e:
@@ -123,6 +162,7 @@ def upload_file(filepath, server_url=None):
     req = Request(url, data=body, headers={
         'Content-Type': f'multipart/form-data; boundary={boundary}',
         'Content-Length': str(body._total),
+        **_auth_headers(),
     })
 
     try:
@@ -179,7 +219,7 @@ def download_file(filename, output=None, server_url=None):
     url = f"{server_url or get_server_url()}/download/{quote(filename, safe='')}"
 
     try:
-        req = Request(url)
+        req = Request(url, headers=_auth_headers())
         with urlopen(req, timeout=300) as resp:
             if resp.status == 200:
                 outpath = output or filename
@@ -247,6 +287,10 @@ Examples:
     connect_parser = subparsers.add_parser('connect', help='Connect to a server')
     connect_parser.add_argument('url', help='Server URL')
 
+    login_parser = subparsers.add_parser('login', help='Log in to a server (sets session + CSRF for this run)')
+    login_parser.add_argument('url', help='Server URL')
+    login_parser.add_argument('password', help='Server password')
+
     send_parser = subparsers.add_parser('send', help='Send file or folder')
     send_parser.add_argument('path', help='File or folder path')
 
@@ -258,15 +302,36 @@ Examples:
 
     subparsers.add_parser('status', help='Check server status')
 
+    reset_parser = subparsers.add_parser('reset-password', help='Host-only: clear the stored server password (local file)')
+    reset_parser.add_argument('--force', action='store_true', help='Confirm deletion')
+
     args = parser.parse_args()
 
     if not args.command:
         parser.print_help()
         return
 
+    if args.command == 'login':
+        ok = authenticate(args.url, args.password)
+        print('✓ Logged in' if ok else '✗ Login failed')
+        return
+    if args.command == 'reset-password':
+        if not args.force:
+            print('Refused: use --force to confirm deletion of the local password file.')
+            return
+        from server.auth import clear_password_hash
+        if clear_password_hash():
+            print('Stored password cleared. Restart the server to set a new password.')
+        else:
+            print('No password was stored.')
+        return
     if args.command == 'connect':
         connect(args.url)
+        if os.environ.get('TRANSFER_PASSWORD'):
+            authenticate(args.url)
     elif args.command == 'send':
+        if os.environ.get('TRANSFER_PASSWORD'):
+            authenticate()
         path = Path(args.path)
         if path.is_dir():
             upload_dir(path)
@@ -275,8 +340,12 @@ Examples:
         else:
             print(f"Error: {args.path} not found")
     elif args.command == 'list':
+        if os.environ.get('TRANSFER_PASSWORD'):
+            authenticate()
         list_files()
     elif args.command == 'get':
+        if os.environ.get('TRANSFER_PASSWORD'):
+            authenticate()
         download_file(args.filename, args.output)
     elif args.command == 'status':
         server_status()

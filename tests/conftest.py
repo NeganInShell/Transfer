@@ -12,20 +12,50 @@ from server.config import SHARED_DIR, TEMP_DIR, WEB_DIR
 
 @pytest.fixture(autouse=True)
 def cleanup_test_dirs():
-    """Ensure test directories exist and clean up after tests."""
+    """Ensure test directories exist and clean up only what tests created.
+
+    Pre-existing files under SHARED_DIR/TEMP_DIR (e.g. real user uploads)
+    and a pre-existing AUTH_FILE are preserved: they are snapshotted before
+    the test and restored/left untouched afterwards, instead of being
+    deleted wholesale.
+    """
+    import shutil
+
     from server.config import AUTH_FILE
+
     SHARED_DIR.mkdir(parents=True, exist_ok=True)
     TEMP_DIR.mkdir(parents=True, exist_ok=True)
+
+    def _snapshot(root):
+        if not root.exists():
+            return set()
+        return {p.relative_to(root) for p in root.rglob('*') if p != root}
+
+    shared_before = _snapshot(SHARED_DIR)
+    temp_before = _snapshot(TEMP_DIR)
+    auth_bytes = AUTH_FILE.read_bytes() if AUTH_FILE.exists() else None
     if AUTH_FILE.exists():
         AUTH_FILE.unlink()
+
     yield
-    import shutil
-    for item in SHARED_DIR.iterdir():
-        if item.is_dir() and item.name not in ('.gitkeep',):
-            shutil.rmtree(item, ignore_errors=True)
-        elif item.is_file():
-            item.unlink(missing_ok=True)
-    if AUTH_FILE.exists():
+
+    for root, before in ((SHARED_DIR, shared_before), (TEMP_DIR, temp_before)):
+        if not root.exists():
+            continue
+        # Deepest first so files are removed before their parent directories.
+        new_items = sorted(
+            (p for p in root.rglob('*') if p.relative_to(root) not in before),
+            key=lambda p: len(p.parts), reverse=True,
+        )
+        for item in new_items:
+            if item.is_dir():
+                shutil.rmtree(item, ignore_errors=True)
+            else:
+                item.unlink(missing_ok=True)
+
+    if auth_bytes is not None:
+        AUTH_FILE.write_bytes(auth_bytes)
+    elif AUTH_FILE.exists():
         AUTH_FILE.unlink()
 
 
@@ -145,10 +175,10 @@ def auth_cookie():
 
 
 @pytest.fixture
-def csrf_token():
-    """Create a valid CSRF token for testing."""
+def csrf_token(auth_cookie):
+    """Create a CSRF token bound to the session cookie used by the test."""
     from server.security import generate_csrf_token
-    return generate_csrf_token('test-session')
+    return generate_csrf_token(auth_cookie)
 
 
 @pytest.fixture

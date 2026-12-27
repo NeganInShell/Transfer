@@ -1,0 +1,176 @@
+/* ---------- App shell ---------- */
+
+.app-bg {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: stretch;
+}
+
+.shell {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+}
+
+.dashboard {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 20px 22px 28px;
+    gap: 18px;
+    scrollbar-color: rgba(255, 255, 255, 0.1) transparent;
+}
+
+/* ---------- Topbar ---------- */
+
+.topbar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 18px;
+    border-radius: var(--radius-lg);
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: var(--shadow);
+}
+
+.topbar-actions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+/* ---------- Icon buttons ---------- */
+
+.icon-btn svg {
+    width: 18px;
+    height: 18px;
+    stroke: currentColor;
+    stroke-width: var(--icon-stroke);
+    fill: none;
+}
+
+/* ---------- Bottom nav (mobile only) ---------- */
+
+.bottom-nav {
+    display: none;
+}
+
+@media (max-width: 767px) {
+    .bottom-nav {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        display: flex;
+        justify-content: space-around;
+        gap: 4px;
+        padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+        background: var(--sidebar-bg);
+        border-top: 1px solid var(--sidebar-border);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.3);
+        z-index: 90;
+    }
+
+    .bottom-nav .nav-btn {
+        width: auto;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        padding: 6px 4px;
+        background: transparent;
+        border: none;
+        border-radius: 10px;
+        color: var(--muted);
+        font-size: 0.65rem;
+        font-weight: 600;
+        line-height: 1.1;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        transition: color 0.18s var(--ease), background 0.18s var(--ease);
+    }
+
+    .bottom-nav .nav-btn svg {
+        width: 20px;
+        height: 20px;
+        stroke: currentColor;
+        stroke-width: var(--icon-stroke);
+        fill: none;
+    }
+
+    .bottom-nav .nav-btn:hover {
+        background: var(--row-hover);
+        color: var(--text);
+    }
+
+    .bottom-nav .nav-btn.active {
+        background: transparent;
+        color: var(--accent);
+    }
+
+    /* Reserve space at the bottom so content is not hidden behind the nav */
+    .dashboard {
+        padding-bottom: 84px;
+    }
+}
+
+/* ---------- Nav buttons ---------- */
+
+.nav-btn,
+.category-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 14px;
+    border-radius: var(--radius-sm);
+    text-align: start;
+    color: var(--muted);
+    transition: background 0.18s var(--ease), color 0.18s var(--ease), transform 0.18s var(--ease);
+}
+
+.nav-btn:hover,
+.category-btn:hover {
+    background: var(--row-hover);
+    color: var(--text);
+}
+
+.nav-btn.active,
+.category-btn.active {
+    background: var(--accent-warm);
+    color: var(--text);
+    font-weight: 600;
+}
+
+body.theme-light .nav-btn.active,
+body.theme-light .category-btn.active {
+    color: #fff;
+}
+
+body.theme-space .nav-btn.active,
+body.theme-space .category-btn.active {
+    background: linear-gradient(135deg, #a855f7, #ec4899);
+    color: #fff;
+}
+
+body.theme-iran .nav-btn.active,
+body.theme-iran .category-btn.active {
+    background: linear-gradient(135deg, #22c55e, #ef4444);
+    color: #fff;
+}
+
+/* ---------- Buttons ---------- */

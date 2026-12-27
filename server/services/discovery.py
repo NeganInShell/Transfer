@@ -110,7 +110,7 @@ class DiscoveryService:
                     payload = json.loads(data.decode('utf-8'))
                 except (UnicodeDecodeError, json.JSONDecodeError):
                     continue
-                if payload.get('magic') != DISCOVERY_MAGIC:
+                if not isinstance(payload, dict) or payload.get('magic') != DISCOVERY_MAGIC:
                     continue
                 self._register_peer(payload)
         finally:
@@ -125,9 +125,26 @@ class DiscoveryService:
             await asyncio.sleep(2)
 
     def _register_peer(self, payload):
+        if not isinstance(payload, dict):
+            return
         ip = payload.get('ip')
-        port = int(payload.get('port', PORT))
-        if not ip:
+        if not isinstance(ip, str):
+            return
+        import ipaddress
+        try:
+            ipaddress.ip_address(ip)
+        except ValueError:
+            return
+        try:
+            port = int(payload.get('port', PORT))
+        except (TypeError, ValueError):
+            return
+        if not 1024 <= port <= 65535:
+            return
+        ts = payload.get('timestamp')
+        if isinstance(ts, (int, float)) and time.time() - ts > DISCOVERY_TTL + 30:
+            return
+        if ip == self.ip and port == self._port_provider():
             return
         peer = PeerInfo(
             name=payload.get('name', APP_NAME),

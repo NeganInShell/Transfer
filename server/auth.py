@@ -91,12 +91,20 @@ def load_password_hash() -> str | None:
         return None
 
 
+def invalidate_all_sessions() -> None:
+    sessions.clear()
+
+
 def save_password_hash(password: str) -> None:
     password_hash = bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt(rounds=12))
-    AUTH_FILE.write_text(
+    tmp = AUTH_FILE.with_name(AUTH_FILE.name + '.tmp')
+    tmp.write_text(
         json.dumps({'password_hash': password_hash.decode('utf-8')}),
         encoding='utf-8',
     )
+    import os
+    os.replace(tmp, AUTH_FILE)
+    invalidate_all_sessions()
 
 
 def verify_password(password: str, password_hash: str) -> bool:
@@ -108,6 +116,17 @@ def verify_password(password: str, password_hash: str) -> bool:
 
 def is_password_set() -> bool:
     return load_password_hash() is not None
+
+
+def clear_password_hash() -> bool:
+    """Host-only recovery: remove the stored password so the next boot
+    shows the set-password screen again. Only callable from local code
+    (CLI on the host), never from a remote request."""
+    if not AUTH_FILE.exists():
+        return False
+    AUTH_FILE.unlink()
+    invalidate_all_sessions()
+    return True
 
 
 def check_login_lockout(ip: str) -> bool:

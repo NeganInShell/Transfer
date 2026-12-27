@@ -5,7 +5,10 @@ from collections import defaultdict
 from aiohttp import web
 
 CSRF_TOKEN_EXPIRY = 3600
-csrf_tokens: dict[str, float] = {}
+# token -> (session_token, created_at). A CSRF token is only valid for the
+# session it was issued for, so a token obtained with one session cannot be
+# replayed against another session.
+csrf_tokens: dict[str, tuple[str, float]] = {}
 _last_cleanup = 0.0
 
 RATE_LIMIT_WINDOW = 60
@@ -26,17 +29,28 @@ RATE_LIMIT_EXEMPT_PREFIXES = ('/upload',)
 def generate_csrf_token(session_token: str) -> str:
     _maybe_cleanup()
     token = secrets.token_urlsafe(32)
-    csrf_tokens[token] = time.time()
+    csrf_tokens[token] = (session_token, time.time())
     return token
 
 
-def validate_csrf_token(token: str | None) -> bool:
-    if not token or token not in csrf_tokens:
+def validate_csrf_token(token: str | None, session_token: str | None = None) -> bool:
+    if not token or not session_token or token not in csrf_tokens:
         return False
-    if time.time() - csrf_tokens[token] > CSRF_TOKEN_EXPIRY:
+    stored_session, created = csrf_tokens[token]
+    if stored_session != session_token:
+        return False
+    if time.time() - created > CSRF_TOKEN_EXPIRY:
         csrf_tokens.pop(token, None)
         return False
+    # Reusable within its session (the frontend fetches one token per boot
+    # and reuses it); binding to the session prevents cross-session replay.
     return True
+
+
+def invalidate_csrf_tokens_for_session(session_token: str) -> None:
+    for token, (stored, _created) in list(csrf_tokens.items()):
+        if stored == session_token:
+            csrf_tokens.pop(token, None)
 
 
 def _maybe_cleanup():
@@ -45,7 +59,7 @@ def _maybe_cleanup():
     if now - _last_cleanup < 300:
         return
     _last_cleanup = now
-    expired = [t for t, created in csrf_tokens.items() if now - created > CSRF_TOKEN_EXPIRY]
+    expired = [t for t, (_session, created) in csrf_tokens.items() if now - created > CSRF_TOKEN_EXPIRY]
     for t in expired:
         csrf_tokens.pop(t, None)
     expired_ips = [ip for ip, times in rate_limit_store.items() if not times or all(now - t > RATE_LIMIT_WINDOW for t in times)]
@@ -73,8 +87,12 @@ def check_rate_limit(client_ip: str) -> bool:
 def create_rate_limit_middleware():
     @web.middleware
     async def middleware(request: web.Request, handler):
-        client_ip = request.remote or 'unknown'
-        if not request.path.startswith(RATE_LIMIT_EXEMPT_PREFIXES) and not check_rate_limit(client_ip):
+        # Prefer the session identity over the shared IP so one user behind
+        # a NAT cannot exhaust everyone else's budget. /upload stays
+        # exempt (large files need many chunk requests) but stays auth+CSRF
+        # protected.
+        key = request.cookies.get('session') or (request.remote or 'unknown')
+        if not request.path.startswith(RATE_LIMIT_EXEMPT_PREFIXES) and not check_rate_limit(key):
             return web.Response(status=429, text='Too many requests')
         return await handler(request)
     return middleware
@@ -87,7 +105,7 @@ def create_csrf_middleware():
     async def middleware(request: web.Request, handler):
         if request.method in ('POST', 'PUT', 'DELETE', 'PATCH') and request.path not in exempt_paths:
             csrf_token = request.headers.get('X-CSRF-Token')
-            if not validate_csrf_token(csrf_token):
+            if not validate_csrf_token(csrf_token, request.cookies.get('session')):
                 return web.Response(status=403, text='CSRF validation failed')
         return await handler(request)
     return middleware

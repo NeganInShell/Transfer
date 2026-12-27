@@ -5,8 +5,8 @@ actually upload files to the remote server. It is included as a placeholder
 for future implementation. Do not rely on it for data synchronization.
 """
 import asyncio
-import contextlib
 import hashlib
+import re
 import time
 from pathlib import Path
 
@@ -53,17 +53,22 @@ def get_sync_dir(sync_id: str) -> Path:
 
 
 async def start_sync(sync_id: str, local_path: str, remote_url: str, interval: int = 30):
+    if not isinstance(sync_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]+', sync_id):
+        return {'status': 'error', 'message': 'Invalid syncId'}
+    from ..config import DATA_DIR
+    if not isinstance(local_path, str) or not local_path.strip():
+        return {'status': 'error', 'message': 'Invalid localPath'}
+    local_resolved = Path(local_path).resolve()
+    allowed_roots = [Path.cwd().resolve(), DATA_DIR.resolve()]
+    if not any(local_resolved == root or local_resolved.parent == root or str(local_resolved).startswith(str(root) + '/') for root in allowed_roots):
+        return {'status': 'error', 'message': 'localPath must be under the working directory or DATA_DIR'}
+    if not local_resolved.is_dir():
+        return {'status': 'error', 'message': f'Path not found: {local_path}'}
     if sync_id in sync_tasks:
         return {'status': 'already_running', 'experimental': True,
                 'note': 'Sync is experimental and does not transfer files yet.'}
 
-    local = Path(local_path).resolve()
-    if not local.exists():
-        return {'status': 'error', 'message': f'Path not found: {local_path}'}
-
-    with contextlib.suppress(ValueError):
-        local.relative_to(Path.cwd().resolve())
-
+    local = local_resolved
     sync_configs[sync_id] = {
         'local_path': str(local),
         'remote_url': remote_url,

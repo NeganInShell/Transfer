@@ -133,14 +133,25 @@ class WebSocketManager:
             })
 
     async def rtc_stop(self, session_token: str, session_id: str) -> None:
-        self._rtc_sessions.pop(session_id, None)
+        session = self._rtc_sessions.get(session_id)
+        if session and session['source'] == session_token:
+            self._rtc_sessions.pop(session_id, None)
 
     async def rtc_signal(self, session_token: str, to: str, data: dict) -> None:
-        """Relay an SDP offer/answer or an ICE candidate to a specific peer."""
-        await self.send_to(to, {'type': 'rtc', 'from': session_token, 'data': data})
+        """Relay only between participants of a shared RTC session."""
+        if not isinstance(data, dict) or len(str(data)) > 200000:
+            return
+        for session in self._rtc_sessions.values():
+            participants = {session['source']} | set(session.get('viewers', set()))
+            if session_token in participants and to in participants:
+                await self.send_to(to, {'type': 'rtc', 'from': session_token, 'data': data})
+                return
+        return
 
     async def handle_message(self, ws: web.WebSocketResponse, session_token: str, data: dict) -> None:
         """Dispatch a single WebSocket message."""
+        if not isinstance(data, dict):
+            return
         mtype = data.get('type')
         if mtype == 'ping':
             await ws.send_str(json.dumps({'type': 'pong'}))
@@ -189,6 +200,9 @@ async def websocket_handler(request: web.Request):
             if msg.type == web.WSMsgType.TEXT:
                 try:
                     data = json.loads(msg.data)
+                    from .auth import is_authorized
+                    if not is_authorized(token):
+                        break
                     await ws_manager.handle_message(ws, token, data)
                 except json.JSONDecodeError:
                     pass

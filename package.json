@@ -1,0 +1,12 @@
+{
+  "name": "transfer-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "node --check web/translations.js && ./node_modules/.bin/eslint web/translations.js web/parts/*.js",
+    "build": "python3 tools/build_app.py"
+  },
+  "devDependencies": {
+    "eslint": "^10.17.0"
+  }
+}

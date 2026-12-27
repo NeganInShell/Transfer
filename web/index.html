@@ -8,7 +8,12 @@
     <link rel="icon" href="icon-192.png" sizes="192x192" />
     <link rel="apple-touch-icon" href="icon-192.png" />
     <link rel="manifest" href="manifest.json" />
-    <link rel="stylesheet" href="style.css?v=2" />
+    <link rel="stylesheet" href="themes.css?v=2" />
+    <link rel="stylesheet" href="shell.css?v=2" />
+    <link rel="stylesheet" href="components.css?v=2" />
+    <link rel="stylesheet" href="components2.css?v=2" />
+    <link rel="stylesheet" href="remote.css?v=2" />
+    <link rel="stylesheet" href="responsive.css?v=2" />
     <meta name="theme-color" content="#59d0ff" />
 </head>
 <body>
@@ -49,7 +54,7 @@ window._bootFailsafe=function(){
 setTimeout(function(){
   if(!window._appBooted){
     if(overlay){
-      errorEl.textContent='app.js did not start. If buttons do not work, clear the browser cache or try another browser.';
+      errorEl.textContent='web/parts did not start. If buttons do not work, clear the browser cache or try another browser.';
     }
   }
   window._bootFailsafe();
@@ -71,6 +76,7 @@ window._boot('HTML parsed, overlay active');
                         <span data-i18n="authPasswordLabel">Password</span>
                         <input id="authSetupPassword" type="password" minlength="4" maxlength="128" required autocomplete="new-password" />
                     </label>
+                    <p id="authSetupError" class="muted" style="color:var(--danger);display:none"></p>
                     <div class="welcome-actions">
                         <button id="langToggleBtn2" type="button" class="ghost-btn">English</button>
                         <button type="submit" class="primary-btn" data-i18n="authSetPassword">Set Password</button>
@@ -398,6 +404,16 @@ window._boot('HTML parsed, overlay active');
     </section>
 </div>
 <script src="translations.js?v=2" defer onerror="window._bootErr&&window._bootErr('translations.js failed to load (network/cache/HTTPS)')"></script>
-<script src="app.js?v=2" defer onerror="window._bootErr&&window._bootErr('app.js failed to load (network/cache/HTTPS)')"></script>
+<script src="parts/auth.js?v=2" defer onerror="window._bootErr&&window._bootErr('parts/auth.js failed to load')"></script>
+<script src="parts/i18n_nav.js?v=2" defer onerror="window._bootErr&&window._bootErr('parts/i18n_nav.js failed to load')"></script>
+<script src="parts/files_render.js?v=2" defer onerror="window._bootErr&&window._bootErr('parts/files_render.js failed to load')"></script>
+<script src="parts/files_actions.js?v=2" defer onerror="window._bootErr&&window._bootErr('parts/files_actions.js failed to load')"></script>
+<script src="parts/devices_storage.js?v=2" defer onerror="window._bootErr&&window._bootErr('parts/devices_storage.js failed to load')"></script>
+<script src="parts/remote_rtc.js?v=2" defer onerror="window._bootErr&&window._bootErr('parts/remote_rtc.js failed to load')"></script>
+<script src="parts/chat_admin.js?v=2" defer onerror="window._bootErr&&window._bootErr('parts/chat_admin.js failed to load')"></script>
+<script src="parts/upload.js?v=2" defer onerror="window._bootErr&&window._bootErr('parts/upload.js failed to load')"></script>
+<script src="parts/theme_background.js?v=2" defer onerror="window._bootErr&&window._bootErr('parts/theme_background.js failed to load')"></script>
+<script src="parts/websocket_handlers.js?v=2" defer onerror="window._bootErr&&window._bootErr('parts/websocket_handlers.js failed to load')"></script>
+<script src="parts/dashboard_init.js?v=2" defer onerror="window._bootErr&&window._bootErr('parts/dashboard_init.js failed to load')"></script>
 </body>
 </html>

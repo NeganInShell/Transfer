@@ -38,16 +38,26 @@ def test_get_device_folder():
     assert len(folder) > 0
 
 
+def test_clear_password_hash():
+    from server.auth import clear_password_hash, is_password_set, save_password_hash
+    save_password_hash('recover123')
+    assert is_password_set()
+    assert clear_password_hash()
+    assert not is_password_set()
+    assert clear_password_hash() is False
+
+
 def test_csrf_token_generation():
     token = generate_csrf_token('session123')
     assert len(token) > 10
-    assert validate_csrf_token(token)
+    assert validate_csrf_token(token, 'session123')
+    assert not validate_csrf_token(token, 'other-session')
 
 
 def test_csrf_token_expiry():
     token = generate_csrf_token('session123')
-    csrf_tokens[token] = time.time() - CSRF_TOKEN_EXPIRY - 1
-    assert not validate_csrf_token(token)
+    csrf_tokens[token] = ('session123', time.time() - CSRF_TOKEN_EXPIRY - 1)
+    assert not validate_csrf_token(token, 'session123')
     assert token not in csrf_tokens
 
 
@@ -197,10 +207,21 @@ async def test_login_wrong_password(aiohttp_client):
 
 @pytest.mark.asyncio
 async def test_login_lockout(aiohttp_client):
+    # Correct password must succeed even after failed attempts; only
+    # wrong attempts are throttled (429) once the lockout threshold is hit.
     await aiohttp_client.post('/api/auth/set-password', json={'password': 'correct'})
     for _ in range(5):
         await aiohttp_client.post('/api/auth/login', json={'password': 'wrong'})
     resp = await aiohttp_client.post('/api/auth/login', json={'password': 'correct'})
+    assert resp.status == 200
+
+
+@pytest.mark.asyncio
+async def test_login_lockout_wrong_password(aiohttp_client):
+    await aiohttp_client.post('/api/auth/set-password', json={'password': 'correct'})
+    for _ in range(5):
+        await aiohttp_client.post('/api/auth/login', json={'password': 'wrong'})
+    resp = await aiohttp_client.post('/api/auth/login', json={'password': 'wrong'})
     assert resp.status == 429
 
 
